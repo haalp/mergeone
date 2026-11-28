@@ -110,6 +110,12 @@ Before merging, call gate_decide with repo_path="." base="main" head="HEAD".
 Merge only on "pass". On "hold" or "block", open a PR and request the route named.
 ```
 
+The same server answers a person's questions too. `gate_queue` lists the pull requests that wait for someone;
+`gate_board` (unreleased, on `main`) returns that list with the braid graph, the gatelog's stats and the policy's mode
+in one read; `gate_resolve` (unreleased) records `approve`, `link_duplicate` or `request_rebase` for a held or blocked
+head under the GitHub login of the gateway's token, and is refused without one. The read tools call no model and
+write nothing. No tool merges or closes a pull request.
+
 The MCP tools (`gate_decide`, `gate_similar`) never write to GitHub.
 
 ## 5. Policy
