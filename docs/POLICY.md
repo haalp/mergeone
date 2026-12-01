@@ -431,6 +431,33 @@ model error, or superseded debounced pushes. Filters: `-n 20` (0 = all), `--verd
 `--pr`, `--since 24h`; `--json` prints the matching records as JSON lines without the rendered state. It reads the
 file and nothing else. `mergeone explain <head sha>` then opens one line rule by rule.
 
+## A board over MCP (`gate_queue`, `gate_board`, `gate_resolve`)
+
+`mergeone mcp` answers three tools meant for a person rather than an agent. `gate_queue` (v0.8.0) lists the pull
+requests that wait for someone. `gate_board` (unreleased) returns, in one read:
+
+| key | what it is |
+|---|---|
+| `holds` | one row per held or blocked head: repo, PR, title, author, `head_sha`, verdict, route, rule, reason, size, the other pull request of a duplicate hold, and `related` when `actions.related_context` is set |
+| `graph` | open pull requests as `nodes`, `duplicate_of` as the only `edges` (arguments: `since_days`, default 14) |
+| `stats` | the same block as `GET /stats` (`window_days`, default 7) |
+| `policy` | `mode`, `model`, whether actions are on, `related_context`, `related_threshold` |
+
+Both read the gatelog as it is on disk at the call, not the copy the server loaded at start, so a hold written by a
+running gateway or by `mergeone pr` shows up without a restart. They call no model and write nothing. A row's
+`related.state` is computed from the recorded result with the rule in "The related check"; it is not read back from
+GitHub, so with actions off it says what the status would be.
+
+`gate_resolve` (unreleased) records `approve`, `link_duplicate` or `request_rebase` for one `repo`, `pr`, `head_sha`:
+the same path as `POST /api/resolve`. The answer goes to the gatelog and, when actions are on, to GitHub as the
+gateway's own label and comment; an `approve` also answers the related check for that head. It is recorded under the
+login GitHub names for the gateway's token (`GET /user`) and refused when there is no token, so no answer is
+anonymous. A head with no decision on record is refused: after a new push, wait for the new verdict. It never
+merges, never closes, and never writes the verdict's own status.
+
+The MCP library in use cannot mark a tool read-only, so a client may ask for confirmation before the two read
+tools as well.
+
 ## Where the gateway writes
 
 Two things are written by the gateway itself: the gatelog (`--log`, default `.mergeone/gatelog.jsonl`) and PR memory
