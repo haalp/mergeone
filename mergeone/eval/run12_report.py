@@ -14,14 +14,15 @@ R12-H1, written on intervals (R12.0b): Δ = focused − control, paired bootstra
   primary   (non-inferiority)  lower end of the 95 % CI of the eight-question mean Δ ≥ −m₁
   secondary (superiority)      lower end of the 95 % CI of `tests_cover_change` Δ > 0; reported either way, gates only the default
   shipping  `focused` becomes selectable when the primary passes, the default only when the secondary passes too
-m₁ is H1_MARGIN below. It is None until the freeze commit writes the number and its arithmetic into PROTOCOL.md; with
-None the builder reports every measured number and no verdict. A point estimate alone never decides.
+m₁ is H1_MARGIN below, written by the freeze commit with its arithmetic (PROTOCOL.md R12.2). With H1_MARGIN None the
+builder reports every measured number and no verdict. A point estimate alone never decides.
 R12.0c: the control's median input tokens are compared with the previous run's control; more than 2× either way is flagged.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 from ..models.base import DECISIONS_V4
@@ -43,13 +44,13 @@ TREAT_705 = RUN_DIR / "focused" / f"predictions_{MODEL}_test_all.jsonl"
 DATASET_705 = Path("data/run12/h1_705_full.jsonl")
 RENDERINGS_705 = Path("data/run12/h1_705_renderings.json")
 
-H1_MARGIN: float | None = None          # m₁; set once, in the freeze commit, never after results exist
+H1_MARGIN: float | None = 0.018 * math.sqrt(58 / 76)   # m₁ = 0.01572 (PROTOCOL.md R12.2, frozen 2026-12-03); never changed after results exist
 PREV_CONTROL_TOKENS = 2209.0            # run 11's control, median input tokens per joint request (results/run11/README.md)
 NOT_FROZEN = "not frozen (m₁ is not set; PROTOCOL.md R12.1)"
 
 
 def bars() -> dict:
-    m = "m₁ (not set)" if H1_MARGIN is None else f"{H1_MARGIN:.3f}"
+    m = "m₁ (not set)" if H1_MARGIN is None else f"{H1_MARGIN:.4f}"
     return {"R12-H1": f"focused − same-day full control on holdout-2: lower end of the paired 95 % CI of the mean v4 AUC Δ ≥ −{m}",
             "R12-H1 secondary": f"`{SECONDARY_Q}`: lower end of the paired 95 % CI of Δ > 0 (does not gate shipping as selectable)"}
 

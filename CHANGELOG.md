@@ -2,6 +2,15 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## Run 12 frozen (R12-H1) — 2026-12-03
+
+PROTOCOL.md R12.2 freezes R12-H1 (the `focused` rendering against its same-day `full` control) before any model call;
+tag `r12-frozen`. Set: holdout-2 as collected on 2026-11-28, 2,750 scored PRs, 76 `iterated` positives. m₁ =
+0.018·√(58/76) = 0.01572, used unrounded. Power is stated in the frozen text: a true difference of 0 passes the
+primary about half the time, and the secondary cannot detect less than about 0.05. Budget ≈ $0.13 hosted
+(6,896 requests). R12-H2 is not frozen (no labelled set). `mergeone/eval/run12_report.py` carries the margin;
+`scripts/run12_hosted.sh` refuses without the tag.
+
 ## v0.8.1 — unreleased (a board over MCP)
 
 - MCP: **`gate_board`** answers, in one read, what a board shows: the pull requests that wait for a person (each with

@@ -983,7 +983,7 @@ Hosted only: H1 = 705 PRs × 2 renderings on `pplx-flash` ≈ $0.10 (run 9's mea
 from recorded answers → H1 control then compact, same UTC day → report → `results/run11/README.md`. H3 when its
 precondition is met, as a dated addendum to the same run directory.
 
-# R12 — preconditions (draft 2026-11-09, not frozen; no hypothesis yet)
+# R12 — preconditions (draft 2026-11-09); R12-H1 frozen 2026-12-03 in R12.2, tag `r12-frozen`
 
 Two things eleven runs taught about the measuring itself. They bind run 12 and later; nothing above is re-read or
 re-scored under them.
@@ -1095,3 +1095,36 @@ changed-file overlap and a recency window, weights committed before the freeze a
 **Order.** Holdout-2 is collected and its manifest committed (`mergeone.data.prepare_holdout2`); the `focused`
 renderer and its path classifier are written and tested without a model; R12-H1 is frozen with m₁ and run (hosted,
 two renderings × holdout-2, same day). R12-H2 waits for its labelled set.
+
+## R12.2 R12-H1 frozen (2026-12-03, tag `r12-frozen`; before any model call)
+
+R12-H1 is frozen as written in R12.1. This section only fills in what R12.1 left to the freeze. R12-H2 is not
+frozen: its labelled set does not exist.
+
+- **Set.** Holdout-2 as collected on 2026-11-28 (R12.0a's schedule; `data/run12/manifest.json`, commit `629040a`):
+  2,767 PRs created after 2026-10-16 from 43 of the 48 repositories. 17 have no diff served by GitHub and are in
+  neither rendering. Scored set: **2,750 PRs, 76 `iterated` positives**, all in the 36 new repositories; run 3's 7
+  test repositories contribute 432 PRs and 0 positives, reported as their own line. The set is not collected again
+  for this run. Row files (not committed, same policy as run 3), sha256 first 16 hex characters:
+  `h1_full.jsonl` `17ba09acb4be1833`, `h1_focused.jsonl` `72a80400fd7a30a9`, `holdout2.jsonl` `d2fb3236c028be73`;
+  the 705 beside: `h1_705_full.jsonl` `12b895775d24ff6e`, `h1_705_focused.jsonl` `3a0cc2ff7f1c8baf`.
+- **m₁.** R12.1: no smaller than the half-width expected at holdout-2's positive count, scaling the 705's 0.018 by
+  1/√positives from 58. m₁ = 0.018 · √(58/76) = 0.018 · 0.87359 = **0.01572**. The builder uses the unrounded
+  product (`H1_MARGIN = 0.018 * sqrt(58 / 76)`), so no rounding direction is chosen.
+- **Primary.** Lower end of the paired 95 % bootstrap CI of the eight-question mean v4 AUC difference
+  (focused − full, the PRs both answered) ≥ −m₁.
+- **Secondary.** `tests_cover_change`: lower end of the paired 95 % CI of the difference > 0. Reported either way.
+- **Power, stated before the run.** The margin equals the expected half-width, so a true difference of 0 gives a
+  lower end near −m₁: the primary passes clearly only if `focused` is in fact somewhat better, and a true 0 is
+  about a coin flip. For the secondary, the 705's half-width of 0.058 scales to ≈ 0.051 at 76 positives: an effect
+  on `tests_cover_change` smaller than about 0.05 cannot pass it. The two renderings give different text for 1,699
+  of the 2,750 PRs (54 of the 76 positives); the rest contribute a difference of exactly the model's own
+  run-to-run noise.
+- **Shipping.** As R12.1: `focused` selectable if the primary passes; the default only if the secondary also passes.
+  If the primary fails nothing ships and the result is published as a fail.
+- **Run.** `scripts/run12_hosted.sh`: hosted `pplx-flash`, question set v4, control (`full`) first, then `focused`,
+  the same UTC day, then the same two renderings on the 705 (698 PRs with a diff) beside, with no bar.
+  6,896 requests; at run 11's hosted price ($0.026 for 1,410) about **$0.13**. `R12.0c`: the control's median input
+  tokens are compared with run 11's 2,209.
+- **Not allowed.** Changing m₁, the classifier, the budget, the label rule or the set after the first model call;
+  running either rendering twice and choosing; reading the 705's numbers as the verdict.

@@ -52,7 +52,8 @@ def test_missing_inputs_say_not_run(tmp_path):
 def test_no_verdict_until_the_margin_is_frozen(tmp_path, monkeypatch):
     _setup(tmp_path)
     monkeypatch.setattr(R12.RR, "BOOT_N", 60)
-    assert R12.H1_MARGIN is None                       # the repository default before the freeze
+    assert abs(R12.H1_MARGIN - 0.018 * (58 / 76) ** 0.5) < 1e-12   # the frozen m₁ (PROTOCOL.md R12.2)
+    monkeypatch.setattr(R12, "H1_MARGIN", None)        # the state before a freeze: numbers, no verdict
     rep = R12.build(tmp_path)
     h = rep["R12-H1"]
     assert rep["verdicts"]["R12-H1"] == R12.NOT_FROZEN and h["pass"] is None and h["ships"] is None

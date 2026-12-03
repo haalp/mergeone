@@ -39,7 +39,12 @@ everything else — source (second). `focused_diff` splits the whole diff at its
 sections by class (the diff's own order inside a class) and shows the first 4,000 characters; `full_from_diff` is the
 control's block from the same fetched text. `render_focused` changes nothing else in the state.
 
-## Next, before a freeze
+## Frozen 2026-12-03
+
+R12-H1 is frozen in PROTOCOL.md R12.2 (tag `r12-frozen`), on the collection of 2026-11-28. Do not run `collect`, `diffs`,
+`prepare` or `renderings` again before the run: the frozen text names the row files by hash. Order: `scripts/run12_hosted.sh`.
+
+## Before the freeze (history)
 
 - `python -m mergeone.data.prepare_holdout2 renderings` → `data/run12/h1_full.jsonl`, `h1_focused.jsonl` (gitignored) and
   `h1_renderings.json` (counts: rows, positives, how many states differ, PRs left out and why). No model.
