@@ -1,0 +1,20 @@
+{
+  "protocol": "PROTOCOL.md R12.1 (R12-H1)",
+  "set": "run 3 test split (the 705)",
+  "rows": 698,
+  "iterated_positives": 58,
+  "states_differ": 392,
+  "states_differ_among_positives": 46,
+  "control_rebuilt_index_hash_length": 130,
+  "dropped": {
+    "no_diff": 7
+  },
+  "focused_chars_shown_by_class": {
+    "config": 158407,
+    "low": 21339,
+    "source": 410781,
+    "test": 1704439
+  },
+  "diff_budget": 4000,
+  "scored_by_any_model": false
+}

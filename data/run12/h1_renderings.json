@@ -1,0 +1,20 @@
+{
+  "protocol": "PROTOCOL.md R12.1 (R12-H1)",
+  "set": "holdout-2",
+  "rows": 2750,
+  "iterated_positives": 76,
+  "states_differ": 1699,
+  "states_differ_among_positives": 54,
+  "control_rebuilt_index_hash_length": 29,
+  "dropped": {
+    "no_diff": 17
+  },
+  "focused_chars_shown_by_class": {
+    "config": 1047343,
+    "low": 203584,
+    "source": 2006712,
+    "test": 6154392
+  },
+  "diff_budget": 4000,
+  "scored_by_any_model": false
+}
