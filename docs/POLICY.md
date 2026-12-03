@@ -434,7 +434,7 @@ file and nothing else. `mergeone explain <head sha>` then opens one line rule by
 ## A board over MCP (`gate_queue`, `gate_board`, `gate_resolve`)
 
 `mergeone mcp` answers three tools meant for a person rather than an agent. `gate_queue` (v0.8.0) lists the pull
-requests that wait for someone. `gate_board` (unreleased) returns, in one read:
+requests that wait for someone. `gate_board` (v0.8.1) returns, in one read:
 
 | key | what it is |
 |---|---|
@@ -448,7 +448,7 @@ running gateway or by `mergeone pr` shows up without a restart. They call no mod
 `related.state` is computed from the recorded result with the rule in "The related check"; it is not read back from
 GitHub, so with actions off it says what the status would be.
 
-`gate_resolve` (unreleased) records `approve`, `link_duplicate` or `request_rebase` for one `repo`, `pr`, `head_sha`:
+`gate_resolve` (v0.8.1) records `approve`, `link_duplicate` or `request_rebase` for one `repo`, `pr`, `head_sha`:
 the same path as `POST /api/resolve`. The answer goes to the gatelog and, when actions are on, to GitHub as the
 gateway's own label and comment; an `approve` also answers the related check for that head. It is recorded under the
 login GitHub names for the gateway's token (`GET /user`) and refused when there is no token, so no answer is

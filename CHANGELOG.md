@@ -11,7 +11,7 @@ primary about half the time, and the secondary cannot detect less than about 0.0
 (6,896 requests). R12-H2 is not frozen (no labelled set). `mergeone/eval/run12_report.py` carries the margin;
 `scripts/run12_hosted.sh` refuses without the tag.
 
-## v0.8.1 — unreleased (a board over MCP)
+## v0.8.1 — 2026-12-03 (a board over MCP)
 
 - MCP: **`gate_board`** answers, in one read, what a board shows: the pull requests that wait for a person (each with
   the related check's state when `actions.related_context` is set, computed from the recorded result), the braid
