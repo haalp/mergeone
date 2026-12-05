@@ -2,6 +2,18 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## Run 12 complete (R12-H1) — 2026-12-05
+
+Second attempt, hosted, 20:22–20:32 UTC, 0 errors; `results/run12/README.md`, `tables.md`. **Primary ✅, secondary ❌.**
+Holdout-2, 2,750 PRs, 76 positives: mean v4 AUC 0.602 `focused` vs 0.598 same-day `full` control, Δ +0.004, paired CI
+[−0.004, 0.011], lower end against −m₁ = −0.0157. `tests_cover_change` 0.538 vs 0.503, Δ +0.035 [−0.001, 0.075]: the
+lower end is not above zero. By R12.2 `focused` may be offered as selectable and does not become the default.
+Beside, no bar: on the 705 the mean Δ is −0.003 [−0.011, 0.005] and `tests_cover_change` goes the other way
+(−0.029 [−0.055, −0.003]). Post-hoc, in the README: the same control scores 0.598 on holdout-2 and 0.712 on the 705.
+`data/run12/manifest.json` now says `"scored_by_any_model": true`; holdout-2 is no longer a fresh set for this model
+and question set. (The results were pushed in `75c2046` a few minutes before this entry, the README, the manifest
+flag and the EVIDENCE lines: a script error left them out of that commit.)
+
 ## Run 12, deviation — 2026-12-05 (the attempt of 2026-12-03 is void; the run is made again in full)
 
 - What happened: `scripts/run12_hosted.sh` started 2026-12-03 16:00 UTC. The lab machine lost its network at about

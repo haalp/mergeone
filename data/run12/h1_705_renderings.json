@@ -16,5 +16,5 @@
     "test": 1704439
   },
   "diff_budget": 4000,
-  "scored_by_any_model": false
+  "scored_by_any_model": true
 }

@@ -126,6 +126,6 @@
   },
   "revert_label_not_final": 2209,
   "dropped": {},
-  "scored_by_any_model": false,
+  "scored_by_any_model": true,
   "prepared_at": "2026-11-28T07:35:48.303867+00:00"
 }
