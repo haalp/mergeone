@@ -409,7 +409,7 @@ func cmdServe(args []string) int {
 
 // stateFromGit renders base...head of a local clone. The title in the state is head's commit subject: a stand-in
 // the model reads, never the PR title (see gitContext).
-func stateFromGit(repo, base, head string) (string, []server.FileStat, error) {
+func stateFromGit(repo, base, head, order string) (string, []server.FileStat, error) {
 	git := func(a ...string) (string, error) {
 		out, err := exec.Command("git", append([]string{"-C", repo}, a...)...).Output()
 		return string(out), err
@@ -431,12 +431,18 @@ func stateFromGit(repo, base, head string) (string, []server.FileStat, error) {
 		files = append(files, server.FileStat{Path: parts[2], Insertions: ins, Deletions: del})
 	}
 	diff, _ := git("diff", base+"..."+head, "--no-color")
-	return server.RenderState(strings.TrimSpace(title), body, files, diff), files, nil
+	return server.RenderStateOrdered(strings.TrimSpace(title), body, files, diff, order), files, nil
 }
 
 // stateFromGitPaths is stateFromGit with the changed paths (the MCP tools' StateFn).
-func stateFromGitPaths(repo, base, head string) (string, []string, error) {
-	state, files, err := stateFromGit(repo, base, head)
+func stateFromGitPaths(order string) func(repo, base, head string) (string, []string, error) {
+	return func(repo, base, head string) (string, []string, error) {
+		return stateFromGitOrdered(repo, base, head, order)
+	}
+}
+
+func stateFromGitOrdered(repo, base, head, order string) (string, []string, error) {
+	state, files, err := stateFromGit(repo, base, head, order)
 	return state, pathsOf(files), err
 }
 
@@ -596,6 +602,9 @@ func cmdPR(args []string) int {
 		*headSHA = evSHA
 	}
 	gh := newGitHub()
+	if gh != nil {
+		gh.DiffOrder = g.Policy.DiffOrder
+	}
 	var (
 		state      string
 		paths      []string
@@ -610,12 +619,15 @@ func cmdPR(args []string) int {
 		} else {
 			state, paths, *headSHA, meta, fromGitHub = st, ps, sha, pm, true
 			rctx = server.PRContext(pm, files)
+			if g.Policy.DiffOrder == engine.DiffOrderFocused {
+				rctx["diff_order"] = engine.DiffOrderFocused
+			}
 		}
 	} else if *ghRepo != "" && *prNum > 0 {
 		fmt.Fprintf(stderr, "mergeone: no GITHUB_TOKEN; rendering the local diff for %s#%d, context is partial (no title, author or created_at)\n", *ghRepo, *prNum)
 	}
 	if !fromGitHub {
-		st, files, err := stateFromGit(*repo, *base, *head)
+		st, files, err := stateFromGit(*repo, *base, *head, g.Policy.DiffOrder)
 		if err != nil {
 			return fail(err)
 		}
@@ -842,11 +854,11 @@ func cmdMCP(args []string) int {
 		// The session owns stdin: lines are forwarded to the MCP server until Ctrl-C (or Ctrl-D).
 		ctx, stop := interruptContext()
 		in, release := activeSession.stdinUntil(ctx)
-		err = mcp.ServeIO(ctx, gw, stateFromGitPaths, in, stdout)
+		err = mcp.ServeIO(ctx, gw, stateFromGitPaths(g.Policy.DiffOrder), in, stdout)
 		stop()
 		release()
 	} else {
-		err = mcp.Serve(gw, stateFromGitPaths)
+		err = mcp.Serve(gw, stateFromGitPaths(g.Policy.DiffOrder))
 	}
 	if err != nil {
 		return fail(err)

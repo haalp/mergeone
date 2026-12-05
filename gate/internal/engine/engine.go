@@ -224,6 +224,11 @@ type Policy struct {
 		// in the last 24 h. false = every pair call is made on every decision.
 		PairCache *bool `yaml:"pair_cache"`
 	} `yaml:"memory"`
+	// DiffOrder (v0.9): which part of a diff longer than the state's 4,000 characters is shown. "original" (the
+	// default) is the diff's own order; "focused" shows test files first, then source, then configuration and
+	// docs, then lockfiles and generated files. Run 12 (R12-H1): focused is no worse on the eight-question mean
+	// and is not shown to be better, so it is an option and not the default.
+	DiffOrder string `yaml:"diff_order"`
 	// Budget (v0.6): a ceiling on model spend per UTC day; see BudgetSpec.
 	Budget  BudgetSpec `yaml:"budget"`
 	Actions Actions    `yaml:"actions"`
@@ -574,6 +579,13 @@ func LoadPolicy(path string) (*Policy, error) {
 	}
 	p.Portal.APIToken = os.ExpandEnv(p.Portal.APIToken)
 	p.Portal.Origin = os.ExpandEnv(p.Portal.Origin)
+	switch p.DiffOrder {
+	case "":
+		p.DiffOrder = DiffOrderOriginal
+	case DiffOrderOriginal, DiffOrderFocused:
+	default:
+		return nil, fmt.Errorf("policy %s: diff_order %q: want original or focused", path, p.DiffOrder)
+	}
 	switch p.Memory.PairState {
 	case "":
 		p.Memory.PairState = PairStateCompact
@@ -877,8 +889,10 @@ func (g *Gate) DecideCtx(ctx context.Context, state string, paths []string) Resu
 
 // Pair-call renderings (policy memory.pair_state).
 const (
-	PairStateCompact = "compact"
-	PairStateFull    = "full"
+	DiffOrderOriginal = "original"
+	DiffOrderFocused  = "focused"
+	PairStateCompact  = "compact"
+	PairStateFull     = "full"
 )
 
 // pairStage is the memory half of DecideFor: retrieval + one same_change call per candidate.

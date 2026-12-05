@@ -12,6 +12,7 @@ import (
 
 	"github.com/haalp/mergeone/gate/internal/engine"
 	"github.com/haalp/mergeone/gate/internal/patchid"
+	"github.com/haalp/mergeone/gate/internal/render"
 )
 
 // GitHub is a minimal REST client: PR state in, check-runs and labels out.
@@ -20,6 +21,9 @@ type GitHub struct {
 	API    string
 	Client *http.Client
 	diffs  *diffCache // files + diff by repo#pr@sha (512 heads); nil = no cache
+	// DiffOrder is the policy's diff_order: "" or "original" shows the diff in its own order, "focused" spends
+	// the same budget on tests, then source, then configuration (render.FocusedDiff; run 12).
+	DiffOrder string
 }
 
 // InvalidateHead drops cached files/diffs of repo#pr for every head other than sha (webhook synchronize).
@@ -164,7 +168,7 @@ func (g *GitHub) PRStateMetaAt(repo string, pr int, sha string) (state string, p
 		paths = append(paths, f.Path)
 	}
 	pm = engine.PRMeta{Repo: repo, Number: pr, Title: m.Title, Body: m.Body, Author: m.User.Login, Base: m.Base.Ref, Paths: paths, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
-	return RenderState(m.Title, m.Body, files, diff), paths, sha, pm, files, nil
+	return RenderStateOrdered(m.Title, m.Body, files, diff, g.DiffOrder), paths, sha, pm, files, nil
 }
 
 type ghFile struct {
@@ -175,6 +179,13 @@ type ghFile struct {
 
 // RenderState is the byte-for-byte equivalent of gatebench's render_state().
 func RenderState(title, body string, files []FileStat, diff string) string {
+	return RenderStateOrdered(title, body, files, diff, "")
+}
+
+// RenderStateOrdered is RenderState with the policy's diff_order. "focused" fills the DIFF block with
+// render.FocusedDiff (the text of gatebench's render_focused); anything else is the diff's own order. Title, body,
+// SUMMARY, FILES CHANGED and the DIFF header's wording are the same in both.
+func RenderStateOrdered(title, body string, files []FileStat, diff, order string) string {
 	const diffLimit, maxFiles = 4000, 60
 	ins, dels := 0, 0
 	tops := map[string]bool{}
@@ -198,15 +209,23 @@ func RenderState(title, body string, files []FileStat, diff string) string {
 		}
 		fmt.Fprintf(&sb, "  %s +%d -%d\n", f.Path, f.Insertions, f.Deletions)
 	}
-	truncated := len(diff) > diffLimit
-	if truncated {
-		diff = diff[:diffLimit]
+	var truncated bool
+	shown := 0
+	if order == engine.DiffOrderFocused {
+		diff, truncated = render.FocusedDiff(diff, render.FocusedBudget)
+		shown = render.CharLen(diff)
+	} else {
+		truncated = len(diff) > diffLimit
+		if truncated {
+			diff = diff[:diffLimit]
+		}
+		shown = len(diff)
 	}
 	tr := ""
 	if truncated {
 		tr = ", truncated"
 	}
-	fmt.Fprintf(&sb, "\nDIFF (first %d chars%s):\n%s", len(diff), tr, diff)
+	fmt.Fprintf(&sb, "\nDIFF (first %d chars%s):\n%s", shown, tr, diff)
 	return sb.String()
 }
 

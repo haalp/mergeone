@@ -2,6 +2,16 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## v0.9.0 — unreleased (what run 12 allows to ship)
+
+- Policy: **`diff_order: focused`** (default `original`): the state's 4,000 diff characters go to test files first,
+  then source, then configuration, then lockfiles and generated files. Selectable and not the default, as R12.2
+  decided before the run: primary ✅ (+0.004 [−0.004, 0.011] against −0.0157), secondary ❌. The Go renderer is a
+  port of the frozen `mergeone/data/focused.py`, checked byte for byte against `gate/testdata/focused_fixture.json`
+  (58 paths, 13 diffs, 3 whole states; `tests/test_focused_fixture.py` keeps the fixture current). Applies to
+  `serve`, `pr` and the MCP tools; the gatelog records `context.diff_order` when it is set. Nothing changes for a
+  policy that does not set the key.
+
 ## Run 12 complete (R12-H1) — 2026-12-05
 
 Second attempt, hosted, 20:22–20:32 UTC, 0 errors; `results/run12/README.md`, `tables.md`. **Primary ✅, secondary ❌.**

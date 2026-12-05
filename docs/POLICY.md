@@ -15,6 +15,7 @@ The default policy ships as [`mergeone/gate/policy.yaml`](../mergeone/gate/polic
 | `question_set` | `v2` | `v2` (default, five questions) or `v4` (opt-in, eight; calibration maps ship for `jev`, `haiku`, `pplx-flash`). `v3` (ten; run 5) is asked only when `calibration_<model>_v3.json` exists; otherwise the gateway refuses to start: `no calibration map for v3; use v2 or v4` — below |
 | `calibration` | `auto` | `auto`: `calibration_<model>_<question_set>.json` from the assets directory (`--assets`, default the policy's directory), next to the binary or in `~/.mergeone`; identity if absent; `none`: raw probabilities; or a path |
 | `always_human_paths` | three Kubernetes prefixes | path prefixes that always `hold → human`, before any model call |
+| `diff_order` | `focused` | which part of a long diff the model reads: `original` (default) or `focused` (tests first; below) |
 | `memory` | `enabled: true`, `top_k: 10`, `pair_state: compact` | PR memory (runs 4–6): `enabled` (default false), `top_k` (default 10, run 6B), `pair_state` (`compact` default, or `full`; below); adds `duplicate_of` and `silent_days` to the probabilities |
 | `rules` | six rules | evaluated top to bottom on calibrated probabilities; first match wins; each has `name`, `when`, `verdict`, `route`, `reason` |
 | `default` | `pass → auto-merge-after-ci` | the outcome when no rule matches (default `pass → auto-merge`) |
@@ -45,6 +46,31 @@ the one rule that read `message_matches_diff`, `message-mismatch` (`message_matc
 asked, a missing probability is a non-match, and the rule would silently do nothing, so it is removed from the default
 `policy.yaml` and from the template `mergeone init` writes. A policy of your own that still has the rule keeps working
 under `v2` / `v3`; under `v4` it never matches.
+
+## Which part of a long diff is shown (`diff_order`) — unreleased
+
+The state shows 4,000 characters of the diff. `original` (the default) shows the first 4,000 in the diff's own order,
+which GitHub sorts by path, so a lockfile or a generated file that sorts early can use the whole budget.
+`focused` spends the same 4,000 characters file by file: test files first, then source, then configuration and docs,
+then lockfiles, generated, vendored and binary paths; inside a class the diff's order is kept. Nothing else in the
+state changes.
+
+```yaml
+diff_order: focused   # default: original
+```
+
+What run 12 measured (R12-H1, 2,750 fresh PRs, 76 positives, same-day control): the mean of the eight questions is
++0.004 with `focused`, paired 95 % CI [−0.004, 0.011], which clears the pre-registered margin of −0.0157; the question
+the order was meant to help, `tests_cover_change`, moved +0.035 [−0.001, 0.075], which does not clear zero. So it is
+no worse on average and is not shown to be better: an option, not the default. On run 3's older set the same
+question moved the other way (−0.029 [−0.055, −0.003]). `results/run12/README.md` has the tables.
+
+The class of a path is read from the path alone (`gate/internal/render/focused.go`, a port of
+`mergeone/data/focused.py`, checked byte for byte against its output in `gate/testdata/focused_fixture.json`); the
+rules were frozen with the run and are not configurable. A record made with `focused` carries
+`context.diff_order: focused` in the gatelog. Calibration maps and the drift monitor's reference were fitted on the
+original order: after switching, expect the monitor to compare new answers with that reference, and refit
+(`mergeone calibrate`) once you have your own outcomes. The pair call and PR memory are not affected.
 
 ## Pair-call rendering (`memory.pair_state`)
 

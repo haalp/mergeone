@@ -62,6 +62,9 @@ type Gateway struct {
 func New(g *engine.Gate, st *store.Store, gh *GitHub, workers int, publicURL string) *Gateway {
 	gw := &Gateway{Gate: g, Store: st, GitHub: gh, PublicURL: publicURL, Workers: workers, stop: make(chan struct{}),
 		pending: map[string]*pendingPush{}, metrics: newMetrics(), guard: newWebhookGuard(0)}
+	if gh != nil && g != nil && g.Policy != nil {
+		gh.DiffOrder = g.Policy.DiffOrder
+	}
 	gw.spend = newSpend(st.CostSince(time.Now().UTC().Truncate(24 * time.Hour)))
 	if g.Cal != nil {
 		var refit time.Time
@@ -360,6 +363,9 @@ func (gw *Gateway) run(j *store.Job) (err error) {
 			return err
 		}
 		rctx = PRContext(meta, files)
+		if gw.GitHub.DiffOrder == engine.DiffOrderFocused {
+			rctx["diff_order"] = engine.DiffOrderFocused // the gatelog says which rendering the model read
+		}
 		pid = gw.GitHub.PatchID(repo, pr, sha)
 	}
 	var debounced []string
