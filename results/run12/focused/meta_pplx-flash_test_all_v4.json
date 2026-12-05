@@ -1,0 +1,18 @@
+{
+  "model": "pplx-flash",
+  "split": "test",
+  "variant": "all",
+  "n": 698,
+  "errors": 0,
+  "concurrency": 4,
+  "model_version": "pplx-decider-flash-v1.2",
+  "finished_at": "2026-12-05T20:32:15.426864+00:00",
+  "host": "Hasanalps-MacBook-Pro-3.local",
+  "python": "3.12.15",
+  "qset": "v4",
+  "mode": "joint",
+  "started_at": "2026-12-05T20:31:20.536957+00:00",
+  "wall_s": 54.88996124267578,
+  "predictions_file": "predictions_pplx-flash_test_all.jsonl",
+  "other_rows_kept": 0
+}
