@@ -1129,7 +1129,7 @@ frozen: its labelled set does not exist.
 - **Not allowed.** Changing m₁, the classifier, the budget, the label rule or the set after the first model call;
   running either rendering twice and choosing; reading the 705's numbers as the verdict.
 
-# R13 — does the model add anything to the size of the change? (draft 2026-12-06; nothing frozen, no model call)
+# R13 — does the model add anything to the size of the change? (draft 2026-12-05; nothing frozen, no model call)
 
 Run 12's control was read after the result was known (`results/run12/posthoc.md`; post-hoc, not evidence). Counting
 only pairs of PRs from the same repository, the mean v4 AUC against `iterated` is 0.597 on holdout-2 and 0.607 on the

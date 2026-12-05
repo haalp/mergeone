@@ -2,7 +2,7 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
-## Run 13 draft — 2026-12-06 (nothing frozen, no model call)
+## Run 13 draft — 2026-12-05 (nothing frozen, no model call)
 
 PROTOCOL.md R13, a draft: does the model add anything to the size of the change, within a repository, on PRs nobody
 has looked at? It comes from a post-hoc reading of run 12's control (`results/run12/posthoc.md`): within a
