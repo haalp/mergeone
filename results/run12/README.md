@@ -49,8 +49,13 @@ and `breaking_change` +0.028 [0.001, 0.056]; downward `touches_concurrency` −0
   (holdout-2's 76 are all in new repositories), and this run was not designed to say which difference matters. It
   does say that the 705's levels should not be quoted as what the gate does on PRs it has not seen; a later run has
   to ask that question with a bar.
+- [`posthoc.md`](posthoc.md) (`python -m mergeone.eval.run12_posthoc`) splits that difference. Counting only pairs of
+  PRs from the same repository, the control's mean AUC is 0.597 on holdout-2 and 0.607 on the 705: the two sets
+  agree, and the 705's pooled 0.712 is mostly a ranking of repositories (44 of its 58 positives are in one). On
+  holdout-2, within a repository, the number of files alone scores 0.701 and log churn 0.685; the best of the eight
+  questions scores 0.657. None of this was a hypothesis. It is the question run 13 is drafted to ask with a bar.
 
 ## Spend
 
-6,896 hosted requests in the second attempt and 2,625 in the first: about $0.18 at run 11's measured price
-($0.026 for 1,410 requests). The client does not record cost for this model; this is an estimate.
+As recorded by the client per answer (`decision.cost_usd`): $0.156 for the second attempt (6,896 requests) and $0.060 for
+the void attempt of 2026-12-03 (2,625 answers), $0.215 in all. The frozen text estimated $0.13 from run 11's price.
