@@ -2,6 +2,27 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## Run 12, deviation — 2026-12-05 (the attempt of 2026-12-03 is void; the run is made again in full)
+
+- What happened: `scripts/run12_hosted.sh` started 2026-12-03 16:00 UTC. The lab machine lost its network at about
+  16:10 UTC. The control (`full`) has 2,625 answers of 2,750; the other 125 rows and every row of the three later
+  steps are DNS or timeout errors written by the client: `focused` on holdout-2 0 of 2,750, the 705 control 0 of
+  698, the 705 `focused` 0 of 698. No request of the treatment reached the model. The report builder says
+  "not run yet"; no difference was computed or looked at.
+- The files are kept as they were written, in `results/run12/attempt-2026-12-03/`. They are not part of any
+  verdict.
+- Decision, written before the second attempt: the frozen run (R12.2) is made again in full on one UTC day:
+  control, then `focused`, then the 705 beside. Set, renderings (same row files, same hashes), model, question
+  set, m₁ and bars are unchanged. The verdict is read from the second attempt alone; the first attempt's 2,625
+  control answers are not pooled with it and not used to choose anything. R12.2 forbids running a rendering twice
+  and choosing: here the control is run twice and the choice is made now, before the second run, for a reason that
+  is not a result (the treatment has no answers, and R12.0a's same-day control cannot be met by finishing the
+  first attempt on another day).
+- Tooling change, no change to the hypothesis: the script now refuses when the API host is not reachable, stops when
+  5 % or more of a step's rows carry no answer (so a treatment is never started after a control that did not reach
+  the model), and refuses when `results/run12/full` or `focused` already exists.
+- Spend of the void attempt: about $0.05 at run 11's price (2,625 requests).
+
 ## Run 12 frozen (R12-H1) — 2026-12-03
 
 PROTOCOL.md R12.2 freezes R12-H1 (the `focused` rendering against its same-day `full` control) before any model call;

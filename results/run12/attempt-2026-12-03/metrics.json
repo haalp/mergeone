@@ -1,0 +1,17 @@
+{
+  "built_at": "2026-12-03T18:05:38+00:00",
+  "protocol": "PROTOCOL.md R12.0, R12.1",
+  "R12-H1": {
+    "status": "not run yet (results/run12/focused/predictions_pplx-flash_holdout2_all.jsonl has no v4 rows)"
+  },
+  "beside_705": {
+    "status": "not run yet (results/run12/focused/predictions_pplx-flash_test_all.jsonl has no v4 rows)"
+  },
+  "inputs": {
+    "results/run12/focused/predictions_pplx-flash_holdout2_all.jsonl": "6d25e042a9bfca2c7ce4e58340b16ec2a16f8200aa753e7f1a29809bd0a7c89d",
+    "results/run12/focused/predictions_pplx-flash_test_all.jsonl": "089a15b237d14ac99f57e1b6e17a498dd65aeb49c3ae125ff25ecdb15bd36cd7"
+  },
+  "verdicts": {
+    "R12-H1": "not run yet"
+  }
+}
