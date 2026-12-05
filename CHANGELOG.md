@@ -2,6 +2,15 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## Run 13 draft — 2026-12-06 (nothing frozen, no model call)
+
+PROTOCOL.md R13, a draft: does the model add anything to the size of the change, within a repository, on PRs nobody
+has looked at? It comes from a post-hoc reading of run 12's control (`results/run12/posthoc.md`): within a
+repository the two sets agree (mean 0.597 and 0.607; the 705's pooled 0.712 is mostly a ranking of repositories),
+and on holdout-2 the number of files alone (0.701) is above every question (best 0.657). The draft makes the
+within-repository AUC the measure, defines holdout-3 (PRs created after the freeze, same 48 repositories), and
+leaves three questions open for the owner. Holdout-3's clock does not start until the section is frozen.
+
 ## v0.9.0 — unreleased (what run 12 allows to ship)
 
 - Policy: **`diff_order: focused`** (default `original`): the state's 4,000 diff characters go to test files first,

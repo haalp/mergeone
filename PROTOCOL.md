@@ -1128,3 +1128,78 @@ frozen: its labelled set does not exist.
   tokens are compared with run 11's 2,209.
 - **Not allowed.** Changing m₁, the classifier, the budget, the label rule or the set after the first model call;
   running either rendering twice and choosing; reading the 705's numbers as the verdict.
+
+# R13 — does the model add anything to the size of the change? (draft 2026-12-06; nothing frozen, no model call)
+
+Run 12's control was read after the result was known (`results/run12/posthoc.md`; post-hoc, not evidence). Counting
+only pairs of PRs from the same repository, the mean v4 AUC against `iterated` is 0.597 on holdout-2 and 0.607 on the
+705; the 705's pooled 0.712 is mostly a ranking of repositories. On holdout-2, within a repository, the number of
+files alone scores 0.701 and log churn 0.685, above every one of the eight questions (best 0.657). If that holds on
+PRs nobody has looked at, the typed questions add nothing to a count a gateway has for free, for this outcome. Run 13
+asks exactly that, with a bar, on a set that does not exist yet.
+
+## R13.0a The measure is within-repository
+
+From run 13 on, a claim about ranking PRs is made on the within-repository AUC: only (positive, negative) pairs from
+the same repository count (`mergeone.eval.run12_posthoc.aucs`). The pooled AUC is reported beside it and never
+decides. Reason: a gateway is installed in one repository and ranks that repository's PRs; a pooled AUC also rewards
+knowing which repository a PR came from. Intervals are bootstrapped over repositories and PRs within them (two-stage),
+because PRs of one repository are not independent. Nothing earlier is re-scored under this rule; where an earlier
+number is quoted next to a new one, its within-repository value is computed and shown as post-hoc.
+
+## R13.0b Holdout-3
+
+Holdout-2 is scored and is now a fitting set. Holdout-3 is collected by the same collector and label rule from PRs
+**created after the freeze date of this section**, from holdout-2's 48 repositories. The repositories are not new;
+the PRs are, and the measure is within-repository. It is frozen with the hypothesis only when it has:
+
+- at least N₃ `iterated` positives with a served diff, N₃ set at the freeze from the power statement below and not
+  below 80;
+- at least 10 repositories with a positive and a negative;
+- no repository holding more than 40 % of the within-repository pairs (holdout-2: one repository held 36 of 76
+  positives). If one does, its pairs are down-weighted to 40 % by a rule written at the freeze, not after.
+
+Collection every 14 days from the freeze of this section; withdrawn if the conditions are not met 10 weeks after it.
+Holdout-2 gained about 27 positives in its second 14 days, so 6 to 8 weeks is the expectation, not a promise.
+
+## R13.1 Candidate hypothesis (draft)
+
+**R13-H1 — the questions add to size.** Two scores are fitted on holdout-2 and frozen before any holdout-3 PR is
+scored, coefficients committed:
+
+- `size`: logistic regression of `iterated` on log(1 + churn) and the number of files;
+- `size + questions`: the same with the eight v4 probabilities of the hosted default model added.
+
+Both are fitted with repository fixed effects removed (within-repository centring of every input), L2 with the
+strength chosen by leave-one-repository-out on holdout-2. On holdout-3, same-day answers:
+
+- *Primary.* Lower end of the two-stage paired 95 % CI of within-repository AUC(`size + questions`) −
+  AUC(`size`) > 0.
+- *Beside, no bar.* Each question alone against `size`; the pooled AUCs; the same on `rejected` and
+  `change_requested`, which the collector already labels.
+- *Power, to be written at the freeze.* From holdout-2's leave-one-repository-out differences: the smallest true
+  difference the primary detects 80 % of the time at N₃ positives. If that difference is larger than 0.03 at any
+  N₃ reachable in 10 weeks, the hypothesis is not frozen in this form.
+
+**What a fail changes** (to be decided before the freeze, not after): the claim that the eight questions predict
+which agent PRs get iterated on is withdrawn from README, the site and EVIDENCE's "what survives" for that outcome;
+the default policy's rules are re-read one by one against what they are for. The duplicate path (runs 6B, 11) and
+the related check do not depend on this and are not touched. **What a pass changes:** the combined score ships as a
+calibrated `iteration_risk` field; the single questions keep their rules.
+
+## R13.2 Not in this run
+
+`focused` as the default (run 12's secondary failed; no new evidence is sought here). A new question set. Another
+model. Retrieval (R12-H2 still has no labelled set).
+
+## R13.3 Open, for the owner, before a freeze
+
+1. Holdout-3 from the same 48 repositories (faster, within-repository by construction) or from repositories no run
+   has seen (slower; answers "a repository we have never seen" as well).
+2. The consequence of a fail, as written above, or narrower.
+3. `iterated` as the only barred outcome, or a second barred outcome (`rejected` has 882 positives on holdout-2 and
+   would need a fraction of the wait, but 67 % of rejections in run 3 were not visible in a diff).
+
+**Order.** This section is discussed and amended; the fitting code (`mergeone/eval/run13_fit.py`) is written and
+tested on holdout-2 without a model call; the power statement is computed; the section is frozen with its date,
+which starts holdout-3's clock. No model call before the tag `r13-frozen`.
