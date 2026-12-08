@@ -2,6 +2,13 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## Run 13 draft, fit and power — 2026-12-08 (no model call)
+
+`mergeone/eval/run13_fit.py` fits the draft's two scores on holdout-2 from run 12's control answers. Leave one
+repository out, within a repository: `size` 0.702, `size + questions` 0.675, difference −0.027 [−0.063, +0.013].
+The primary as drafted would detect 0.054 at 80 positives and 0.028 only near 300; by the draft's own rule it is not
+frozen in this form. Four ways forward are written into R13.3 for the owner. In-sample and post-hoc: not evidence.
+
 ## Run 13 draft — 2026-12-05 (nothing frozen, no model call)
 
 PROTOCOL.md R13, a draft: does the model add anything to the size of the change, within a repository, on PRs nobody

@@ -1167,7 +1167,7 @@ Holdout-2 gained about 27 positives in its second 14 days, so 6 to 8 weeks is th
 **R13-H1 — the questions add to size.** Two scores are fitted on holdout-2 and frozen before any holdout-3 PR is
 scored, coefficients committed:
 
-- `size`: logistic regression of `iterated` on log(1 + churn) and the number of files;
+- `size`: logistic regression of `iterated` on log(1 + churn) and log(1 + the number of files);
 - `size + questions`: the same with the eight v4 probabilities of the hosted default model added.
 
 Both are fitted with repository fixed effects removed (within-repository centring of every input), L2 with the
@@ -1187,6 +1187,14 @@ the default policy's rules are re-read one by one against what they are for. The
 the related check do not depend on this and are not touched. **What a pass changes:** the combined score ships as a
 calibrated `iteration_risk` field; the single questions keep their rules.
 
+**Fit and power, computed 2026-12-08 (`results/run13/prefit.md`, `data/run13/fit.json`; no model call).** On
+holdout-2, leave one repository out: within-repository AUC 0.702 for `size`, 0.675 for `size + questions`, difference
+−0.027, two-stage CI [−0.063, +0.013]. The two-stage SE at 76 positives is 0.020; the difference the primary detects
+80 % of the time is 0.054 at 80 positives, 0.044 at 120, 0.034 at 200 and 0.028 at 300. By the rule above (larger than
+0.03 at any N₃ reachable in 10 weeks: holdout-2 gained about 27 positives in 14 days, so about 135 in 10 weeks),
+**R13-H1 is not frozen in this form.** This is written before any holdout-3 PR exists and changes nothing that has
+been frozen. What replaces it is the owner's decision (R13.3, item 4).
+
 ## R13.2 Not in this run
 
 `focused` as the default (run 12's secondary failed; no new evidence is sought here). A new question set. Another
@@ -1199,6 +1207,12 @@ model. Retrieval (R12-H2 still has no labelled set).
 2. The consequence of a fail, as written above, or narrower.
 3. `iterated` as the only barred outcome, or a second barred outcome (`rejected` has 882 positives on holdout-2 and
    would need a fraction of the wait, but 67 % of rejections in run 3 were not visible in a diff).
+
+4. Given the power above: (a) wait for about 300 positives (about five months at holdout-2's rate) with this primary;
+   (b) a non-inferiority form, "the questions do not lower the within-repository AUC by more than m", which the
+   same SE supports at a margin near 0.04 with about 120 positives; (c) withdraw the `iterated` claim now on
+   holdout-2's evidence, which is in-sample and post-hoc, and say so; (d) pool `iterated` with `change_requested`
+   as a pre-registered composite to reach the count sooner.
 
 **Order.** This section is discussed and amended; the fitting code (`mergeone/eval/run13_fit.py`) is written and
 tested on holdout-2 without a model call; the power statement is computed; the section is frozen with its date,

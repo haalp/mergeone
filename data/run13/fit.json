@@ -1,0 +1,73 @@
+{
+  "protocol": "PROTOCOL.md R13 (draft); fitted on holdout-2, run 12's control answers; no model call",
+  "label": "iterated",
+  "n": 2750,
+  "positives": 76,
+  "repositories": 43,
+  "repositories_with_positive": 13,
+  "centring": "every input minus its repository's mean on the data it is scored on",
+  "fits": {
+    "size": {
+      "inputs": [
+        "log1p_churn",
+        "log1p_files"
+      ],
+      "C": 0.3,
+      "coef": [
+        0.202153,
+        0.365907
+      ],
+      "intercept": -3.740664
+    },
+    "size_questions": {
+      "inputs": [
+        "log1p_churn",
+        "log1p_files",
+        "logit_is_logic_change",
+        "logit_weakens_tests",
+        "logit_touches_concurrency",
+        "logit_needs_human_review",
+        "logit_exceeds_scope",
+        "logit_breaking_change",
+        "logit_tests_cover_change",
+        "logit_hard_to_revert"
+      ],
+      "C": 0.03,
+      "coef": [
+        0.155388,
+        0.121662,
+        0.043965,
+        0.144038,
+        -0.003166,
+        -0.09685,
+        0.14444,
+        0.070219,
+        -0.019198,
+        0.200104
+      ],
+      "intercept": -3.790456
+    }
+  },
+  "loro": {
+    "within_auc_size": 0.7022875816993464,
+    "within_auc_size_questions": 0.6749455337690632,
+    "difference": -0.027342047930283164,
+    "two_stage_ci95": [
+      -0.06268772224522137,
+      0.01313356813423885
+    ],
+    "two_stage_se": 0.019906057650803447,
+    "boot": 1000
+  },
+  "power": {
+    "rule": "smallest true difference detected 80 % of the time, two-sided 95 %, SE scaled by sqrt(76/N)",
+    "mde_by_positives": {
+      "80": 0.0544,
+      "100": 0.0486,
+      "120": 0.0444,
+      "150": 0.0397,
+      "200": 0.0344,
+      "300": 0.0281
+    }
+  }
+}
