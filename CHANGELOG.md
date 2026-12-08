@@ -18,6 +18,16 @@ and on holdout-2 the number of files alone (0.701) is above every question (best
 within-repository AUC the measure, defines holdout-3 (PRs created after the freeze, same 48 repositories), and
 leaves three questions open for the owner. Holdout-3's clock does not start until the section is frozen.
 
+## CI throughput, diagnosis — 2026-12-08 (bar unchanged; still red when it stalls)
+
+Five CI runs of the new diagnosis step (9e828b0 … 9f7b724). The fresh gateway whose gatelog is on tmpfs never
+stalled: p99 433–434 ms, max 479–480 ms in all five. The gateways writing to the runner's disk stalled in three of
+five first runs (max 921, 1,196 and 1,356 ms) and were slower in two of five warm reruns (max 593 and 716 ms). The
+store calls `fsync` once per record while holding its lock, so one slow sync on the runner's disk holds every worker.
+Reading: the stall is the per-record `fsync` on a shared cloud disk, not the gateway's scheduling or the model mock.
+The bar stays at 500 ms. Candidate fix, not made: group commit (one `fsync` for the records that arrive while one is
+in flight, each caller still answered only after its record is synced), so durability per answered request is kept.
+
 ## v0.9.0 — 2026-12-08 (what run 12 allows to ship)
 
 - Policy: **`diff_order: focused`** (default `original`): the state's 4,000 diff characters go to test files first,
