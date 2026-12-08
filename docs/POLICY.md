@@ -47,7 +47,7 @@ asked, a missing probability is a non-match, and the rule would silently do noth
 `policy.yaml` and from the template `mergeone init` writes. A policy of your own that still has the rule keeps working
 under `v2` / `v3`; under `v4` it never matches.
 
-## Which part of a long diff is shown (`diff_order`) — unreleased
+## Which part of a long diff is shown (`diff_order`, v0.9.0)
 
 The state shows 4,000 characters of the diff. `original` (the default) shows the first 4,000 in the diff's own order,
 which GitHub sorts by path, so a lockfile or a generated file that sorts early can use the whole budget.

@@ -18,7 +18,7 @@ and on holdout-2 the number of files alone (0.701) is above every question (best
 within-repository AUC the measure, defines holdout-3 (PRs created after the freeze, same 48 repositories), and
 leaves three questions open for the owner. Holdout-3's clock does not start until the section is frozen.
 
-## v0.9.0 — unreleased (what run 12 allows to ship)
+## v0.9.0 — 2026-12-08 (what run 12 allows to ship)
 
 - Policy: **`diff_order: focused`** (default `original`): the state's 4,000 diff characters go to test files first,
   then source, then configuration, then lockfiles and generated files. Selectable and not the default, as R12.2

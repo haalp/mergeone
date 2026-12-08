@@ -126,6 +126,7 @@ The MCP tools (`gate_decide`, `gate_similar`) never write to GitHub.
 mode: enforce                  # shadow = decide and record every PR, write nothing to GitHub (the safe first week)
 model: jev                     # or pplx-flash, haiku, local, … — one YAML row, no code
 question_set: v2               # v2 (default, five questions) | v4 (opt-in, eight)
+diff_order: original           # original (default) | focused: tests first when the diff is longer than 4,000 chars (run 12)
 always_human_paths: ["migrations/", "auth/"]
 memory:                        # opt-in: asks whether the PR duplicates a recent one
   enabled: false
