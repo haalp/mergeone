@@ -20,6 +20,9 @@ leaves three questions open for the owner. Holdout-3's clock does not start unti
   (58 paths, 13 diffs, 3 whole states; `tests/test_focused_fixture.py` keeps the fixture current). Applies to
   `serve`, `pr` and the MCP tools; the gatelog records `context.diff_order` when it is set. Nothing changes for a
   policy that does not set the key.
+- CI: the throughput job (red on the runner since 2026-11-17, bar unchanged) gets a diagnosis step that never gates:
+  the same 100x load once more on the warm gateway, and once on a fresh gateway whose gatelog is on tmpfs. The first
+  separates a once-per-process cause from a load cause; the second tests the fsync the store does for every record.
 
 ## Run 12 complete (R12-H1) — 2026-12-05
 

@@ -57,6 +57,31 @@ jobs:
           assert b["error_rate"] == 0 and b["p99_ms"] <= 600, b
           print("OK")
           PY
+      - name: diagnosis of the 100x stall (reported only; never gates, the bar above is unchanged)
+        # since 2026-11-17 the 100x run stalls ~1 s around requests 720-850 (21-24 s in) on the runner and not locally.
+        # Two readings that separate the likely causes: the same load once more on the warm gateway (a once-per-process
+        # cause), and the same load on a fresh gateway whose gatelog is on tmpfs (the fsync per record on the disk).
+        if: always()
+        continue-on-error: true
+        run: |
+          /tmp/mergeone loadtest --rate 35 --n 1200 > /tmp/diag_warm.json || true
+          nohup /tmp/mergeone serve --policy /tmp/policy.yaml --log /dev/shm/gatelog.jsonl --workers 32 --addr :8788 --assets mergeone/gate > /tmp/serve_shm.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8788/healthz >/dev/null && break; sleep 1; done
+          /tmp/mergeone loadtest --url http://localhost:8788 --rate 35 --n 1200 > /tmp/diag_shm.json || true
+          python3 - <<'PY'
+          import json, os
+          rows = []
+          for name, f in (("same gateway, second 100x run", "/tmp/diag_warm.json"), ("fresh gateway, gatelog on tmpfs", "/tmp/diag_shm.json")):
+              try:
+                  r = json.load(open(f))
+              except Exception as e:
+                  rows.append(f"| {name} | could not read: {e} | | | |"); continue
+              w = f"{r['over_1s']} (requests {r['over_1s_first']}-{r['over_1s_last']})" if r.get("over_1s") else "0"
+              rows.append(f"| {name} | {r['p50_ms']:.0f} | {r['p99_ms']:.0f} | {r['max_ms']:.0f} | {w} |")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("\n#### diagnosis, 100x only (not a bar)\n\n| run | p50 ms | p99 ms | max ms | over 1 s |\n|---|---|---|---|---|\n" + "\n".join(rows) + "\n")
+          print("\n".join(rows))
+          PY
       - name: server log (always)
         if: always()
         run: tail -20 /tmp/serve.log || true
