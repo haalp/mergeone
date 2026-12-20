@@ -2,6 +2,14 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## Run 13 draft, option (d) checked — 2026-12-20 (no model call)
+
+R13.3 option (d), pooling `iterated` with `change_requested`, was fitted on holdout-2 the same way
+(`results/run13/prefit_iterated_or_change_requested.md`): 130 positives instead of 76, within-repository AUC 0.697 for
+`size` and 0.677 for `size + questions`, difference −0.020 [−0.067, +0.036]. The composite is noisier, not easier: the
+two-stage SE rises from 0.020 to 0.026, so the detectable difference at 200 positives is 0.058 (0.034 for `iterated`
+alone). Option (d) does not buy power and is not taken. In-sample and post-hoc: not evidence.
+
 ## Run 13 draft, fit and power — 2026-12-08 (no model call)
 
 `mergeone/eval/run13_fit.py` fits the draft's two scores on holdout-2 from run 12's control answers. Leave one
