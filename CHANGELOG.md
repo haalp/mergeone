@@ -26,8 +26,13 @@ leaves three questions open for the owner. Holdout-3's clock does not start unti
   is on disk; a failed sync is returned to exactly the records it covered. `BenchmarkRecordParallel` on the build
   machine's disk, three runs each: one writer 112–122 µs per record before, 117–120 µs after (unchanged); 32 writers
   116–125 µs before, 15–17 µs after. 200 concurrent records needed 43 syncs in the test. This is the candidate fix
-  named in the CI diagnosis below; whether it clears the 100x bar on the runner is for CI to say, and the bar is
-  not moved.
+  named in the CI diagnosis below. The bar is not moved.
+- What CI says, 2026-12-20 (first 100x run on a disk-backed gatelog; p99 / max in ms; bar p99 ≤ 500 at 100x, ≤ 600
+  at 1000x). Group commit, three runs: 588 / 733, 695 / 820, 440 / 513; at 1000x 564, 769, 439. Same-day control on
+  the code before it (4773b3b, re-run the same hour): 2,088 / 2,361 with 101 requests over one second; 1000x 444.
+  Reading: no request went over one second in the three group-commit runs (the control had 101), but p99 still
+  exceeds 500 ms in two of three and 1000x got slower in two of three. The disk is still the cause (tmpfs: 434 / 479
+  in all six diagnosis runs). Three runs are not enough to call it fixed; the throughput job stays red when it fails.
 - MCP: `gate_board`, `gate_queue`, `gate_stats` and `gate_verdict` are marked read-only (`readOnlyHint`), so a client
   such as a Claude artifact can call them without asking each time; `gate_resolve` is marked as reaching outside
   (it writes the gateway's label and comment) and not destructive. mcp-go 0.17.0 → 0.25.0, the first version used
