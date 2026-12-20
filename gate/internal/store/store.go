@@ -85,6 +85,8 @@ type Store struct {
 	lastGood map[string]*Record
 	// byPatch (v0.4): repo + "\x00" + pr + "\x00" + patch_id → latest error-free decision with model answers
 	byPatch map[string]*Record
+	// sync (v0.9.1): group commit for f; see groupSync
+	sync groupSync
 }
 
 // Job is an idempotent unit of work keyed by repo:pr:head_sha.
@@ -199,14 +201,22 @@ func (s *Store) index(r *Record) {
 // not be lost on crash) and indexes it.
 // A hook set with SetOnRecord sees it afterwards, outside the lock.
 func (s *Store) Record(r Record) error {
-	hook, err := s.record(&r)
+	hook, seq, err := s.record(&r)
+	if err == nil {
+		err = s.sync.wait(s.f, seq)
+	}
 	if err == nil && hook != nil {
 		hook(r)
 	}
 	return err
 }
 
-func (s *Store) record(r *Record) (func(Record), error) {
+// record appends the line and indexes it under s.mu, and returns its sequence number. It does not sync: Record
+// waits for the group commit (groupSync) before it answers, so a caller is still told "recorded" only after its
+// line is on disk, but one fsync covers every record that arrived while the previous one ran. Until v0.9.0 each
+// record synced while holding s.mu, and one slow sync on a cloud disk held every worker (CHANGELOG, 2026-12-08).
+// A record whose sync fails is already in the in-memory index; its caller gets the error, as before.
+func (s *Store) record(r *Record) (func(Record), uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r.TS.IsZero() {
@@ -214,17 +224,79 @@ func (s *Store) record(r *Record) (func(Record), error) {
 	}
 	b, err := json.Marshal(r)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if _, err := s.f.Write(append(b, '\n')); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	if err := s.f.Sync(); err != nil {
-		return nil, err
-	}
+	seq := s.sync.written()
 	cp := *r
 	s.index(&cp)
-	return s.onRecord, nil
+	return s.onRecord, seq, nil
+}
+
+// groupSync is a group commit for one append-only file. written() is called after a write returns, under the
+// writer's own lock, and hands back that write's sequence number; wait(seq) returns once a sync that started
+// after that write has finished. The first waiter that finds no sync running starts one for everything written so
+// far; the others wait for it, and the next sync starts as soon as it ends.
+type groupSync struct {
+	mu        sync.Mutex
+	cond      *sync.Cond
+	wrote     uint64 // writes completed
+	synced    uint64 // writes covered by a finished, successful sync
+	syncing   bool
+	failFrom  uint64 // the last failed sync covered writes failFrom..failTo
+	failTo    uint64
+	failErr   error
+	syncCalls uint64 // for tests: how many fsyncs ran
+}
+
+func (g *groupSync) init() {
+	if g.cond == nil {
+		g.cond = sync.NewCond(&g.mu)
+	}
+}
+
+func (g *groupSync) written() uint64 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.init()
+	g.wrote++
+	return g.wrote
+}
+
+type syncer interface{ Sync() error }
+
+func (g *groupSync) wait(f syncer, seq uint64) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.init()
+	for g.synced < seq {
+		if g.failErr != nil && seq >= g.failFrom && seq <= g.failTo {
+			return g.failErr
+		}
+		if g.syncing {
+			g.cond.Wait()
+			continue
+		}
+		from, target := g.synced+1, g.wrote
+		g.syncing = true
+		g.mu.Unlock()
+		err := f.Sync()
+		g.mu.Lock()
+		g.syncing = false
+		g.syncCalls++
+		if err == nil {
+			g.synced = target
+		} else {
+			g.failFrom, g.failTo, g.failErr = from, target, err
+			g.synced = target // later writes get their own sync; these callers get the error
+			g.cond.Broadcast()
+			return err
+		}
+		g.cond.Broadcast()
+	}
+	return nil
 }
 
 // Path is the gatelog file.

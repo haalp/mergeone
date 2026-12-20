@@ -18,6 +18,17 @@ and on holdout-2 the number of files alone (0.701) is above every question (best
 within-repository AUC the measure, defines holdout-3 (PRs created after the freeze, same 48 repositories), and
 leaves three questions open for the owner. Holdout-3's clock does not start until the section is frozen.
 
+## v0.9.1 — unreleased (group commit for the gatelog)
+
+- The gatelog no longer syncs once per record while holding the store's lock. A record is written and indexed under
+  the lock; the caller then waits for a group commit: the first waiter starts one `fsync` for everything written so
+  far, the others wait for it, and the next starts as soon as it ends. A caller is still answered only after its line
+  is on disk; a failed sync is returned to exactly the records it covered. `BenchmarkRecordParallel` on the build
+  machine's disk, three runs each: one writer 112–122 µs per record before, 117–120 µs after (unchanged); 32 writers
+  116–125 µs before, 15–17 µs after. 200 concurrent records needed 43 syncs in the test. This is the candidate fix
+  named in the CI diagnosis below; whether it clears the 100x bar on the runner is for CI to say, and the bar is
+  not moved.
+
 ## CI throughput, diagnosis — 2026-12-08 (bar unchanged; still red when it stalls)
 
 Five CI runs of the new diagnosis step (9e828b0 … 9f7b724). The fresh gateway whose gatelog is on tmpfs never
