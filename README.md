@@ -28,7 +28,7 @@ curl -fsSL https://mergeone.dev/install.sh | sh        # macOS / Linux, one stat
 Alternatives: `brew install haalp/tap/mergeone` (macOS and Linux), a release archive from [Releases](https://github.com/haalp/mergeone/releases) (every release ships `checksums.txt`, signed keyless with Sigstore, and an SPDX SBOM), `go install github.com/haalp/mergeone/gate/cmd/mergeone@latest`, the container image `ghcr.io/haalp/mergeone:<tag>` (distroless, signed; `docker run ghcr.io/haalp/mergeone serve …`, the Dockerfile shows the mounts), or the GitHub Action:
 
 ```yaml
-- uses: haalp/mergeone@v0.5.0          # installs the release, runs `mergeone pr`; outputs verdict, rule, reason
+- uses: haalp/mergeone@v0.9.0          # installs the release, runs `mergeone pr`; outputs verdict, rule, reason
   with: { policy: .mergeone.yaml }
 ```
 
@@ -224,7 +224,7 @@ The gateway itself adds single-digit milliseconds: 350 decisions/s on one 2-vCPU
 
 ## Evidence, including what did not work
 
-mergeone is also a benchmark, **gatebench**. Every claim was pre-registered in [`PROTOCOL.md`](PROTOCOL.md) before the data existed; thresholds are never edited after results exist; deviations are dated in [`CHANGELOG.md`](CHANGELOG.md); every table rebuilds with one command from `results/run*`. Eleven runs, twenty-four results; sixteen failed and are reported the same way.
+mergeone is also a benchmark, **gatebench**. Every claim was pre-registered in [`PROTOCOL.md`](PROTOCOL.md) before the data existed; thresholds are never edited after results exist; deviations are dated in [`CHANGELOG.md`](CHANGELOG.md); every table rebuilds with one command from `results/run*`. Twelve runs so far; most of their bars failed, and those are reported the same way as the passes.
 
 | run | question | result |
 |---|---|---|
@@ -237,8 +237,12 @@ mergeone is also a benchmark, **gatebench**. Every claim was pre-registered in [
 | 6B | When the gate holds a PR as a duplicate, is it right? | ✅ 98 of 100 blind-labelled holds were right (bar 0.60); 44 the same change (bar 0.30); κ 0.77 with a second labeller · pool size not the lever ❌ · $0.0004/PR ✅ |
 | 7 | Compact state, tuned prompt, structure instead of the model, a typed relation question? | ❌ ❌ ❌ ❌ all four bars missed — and the hosted model changed under an unchanged version string, so cross-run comparisons now get same-day controls |
 | 8 | Compact state against a same-day control, relation v2, a drift monitor? | ✅ compact state loses ≤ 0.02 (bar −0.02): v4 +0.010 / −0.001, pair −0.018 / −0.015, tokens −32–42 % · ❌ relation v2 class accuracy 0.74 / 0.57 (bar 0.80) · ✅ the drift monitor flags exactly run 7's two questions, nothing else |
+| 9 | Faster self-hosting (FP8, shared pair call, bucket row), and was run 7's drift the request? | ❌ ❌ ❌ FP8, the bucket row and the shared pair call each miss their bar · ✅ run 7's drift was the provider splitting the request, not the weights |
+| 10 | Is a stronger decision model worth it? | ❌ the open d3-flash reads `needs_human_review` better (+0.034, CI [0.003, 0.068]) at 10× the cost per PR, so it does not ship |
+| 11 | Three cheaper calls: compact main call, a model-free prefilter, recalibration from a team's outcomes | ❌ compact misses one question by 0.002 · ❌ prefilter recall 0.913 (bar 0.95) · recalibration waits for 200 outcomes |
+| 12 | On 2,750 PRs no run had seen: is showing tests first no worse, and does it read test coverage better? | ✅ no worse (+0.004, CI [−0.004, 0.011]) · ❌ coverage +0.035, CI [−0.001, 0.075] does not clear zero → an option (`diff_order: focused`), not the default |
 
-What survives: typed triage of *what a change does* at System One speed and cost; a gateway that is never the bottleneck; a cheap model can tell two PRs are the same change, and a hold for duplication is right 98 times in 100 — though more than half the time the right action is a link, not a close. What does not: predicting what a project will *accept* from one diff, and — so far — finding the right PR to compare against. Full write-ups: [`docs/EVIDENCE.md`](docs/EVIDENCE.md), per run `results/run*/README.md`, model ranking [`results/leaderboard.md`](results/leaderboard.md), dated short versions at [mergeone.dev/updates](https://mergeone.dev/updates/).
+What survives: typed triage of *what a change does* at System One speed and cost; a gateway that is never the bottleneck; a cheap model can tell two PRs are the same change, and a hold for duplication is right 98 times in 100 — though more than half the time the right action is a link, not a close. What does not: predicting what a project will *accept* from one diff, and — so far — finding the right PR to compare against. Open, and written down before anyone measures it: on PRs no run had seen, counting only pairs inside one repository, the eight questions ranked which agent PRs got reworked no better than the size of the change did (0.597 for the questions against 0.701 for the file count, run 12, read after the fact). Run 13 is drafted to test that with a bar; until then the claim that the questions predict rework is not made. Full write-ups: [`docs/EVIDENCE.md`](docs/EVIDENCE.md), per run `results/run*/README.md`, model ranking [`results/leaderboard.md`](results/leaderboard.md), dated short versions at [mergeone.dev/updates](https://mergeone.dev/updates/).
 
 ## Limits, plainly
 
@@ -246,6 +250,16 @@ What survives: typed triage of *what a change does* at System One speed and cost
 - Run 2's ground truth is a model's judgement, audited for self-consistency, not by hand; run 3's labels are real GitHub outcomes.
 - The default model is a hosted API in early access; pricing may change. The model is one config line.
 - GitHub only, for now.
+
+## Sponsoring
+
+mergeone is built and measured by one person, in the open, under Apache-2.0. Sponsorship pays for what the
+benchmark needs and nobody else funds: hosted model calls for each pre-registered run (run 12 cost $0.22; the drafted
+run 13 needs months of collection and a few hundred labelled PRs), the always-on pilot gateway that decides real pull
+requests in shadow mode, and the time to label held PRs by hand, which is what made run 6B's 98-in-100 possible.
+Nothing is gated behind it: the binary, the benchmark, the data and every negative result stay public.
+
+[Sponsor on GitHub](https://github.com/sponsors/haalp) · or write to hasanalp.tmz@gmail.com about funding a specific run.
 
 ## Layout
 
