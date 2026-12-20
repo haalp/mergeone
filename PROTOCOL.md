@@ -1228,8 +1228,11 @@ post-hoc (`results/run12/posthoc.md`, `results/run13/prefit.md`,
 - **Withdrawn.** mergeone does not claim that the typed questions predict which agent PRs are iterated on beyond the
   size of the change. Within a repository, on PRs no earlier run had seen, the number of files alone ranked
   `iterated` PRs at least as well as the eight questions did. README, `docs/EVIDENCE.md` and the site say so.
-- **Not withdrawn.** Run 3's exploratory reading (0.70–0.81 on force-pushes ≥ 2) stays in its write-up as it was
-  published; the withdrawal stands beside it. The duplicate path (runs 6B, 11), the related check, the compact state
+- **Not withdrawn, not edited.** Run 5's verdict stands as published: calibrated `needs_human_review` against ≥ 2
+  force-push rounds scored 0.76 on run 3's test split, bar 0.70, a pass. That AUC is pooled across repositories;
+  read after the fact (`results/run12/posthoc.md`), run 12's same-day control gives `needs_human_review` 0.760
+  pooled and 0.597 within a repository on that split, so most of the pass is ranking repositories, not PRs inside one. Run 3's exploratory reading (0.70–0.81) also stays as
+  published. The withdrawal stands beside both. The duplicate path (runs 6B, 11), the related check, the compact state
   and the drift monitor do not rest on this claim.
 - **Default policy, re-read rule by rule (R13.1, "what a fail changes").** `duplicate-of` rests on runs 4, 6B and 11;
   `stale` is a count of days; `weakened-tests` and `concurrency-risk` route a described change (what it does), not a
