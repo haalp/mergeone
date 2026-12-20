@@ -1129,7 +1129,7 @@ frozen: its labelled set does not exist.
 - **Not allowed.** Changing m₁, the classifier, the budget, the label rule or the set after the first model call;
   running either rendering twice and choosing; reading the 705's numbers as the verdict.
 
-# R13 — does the model add anything to the size of the change? (draft 2026-12-05; nothing frozen, no model call)
+# R13 — does the model add anything to the size of the change? (draft 2026-12-05; closed 2026-12-20 by R13.4, never frozen, no model call)
 
 Run 12's control was read after the result was known (`results/run12/posthoc.md`; post-hoc, not evidence). Counting
 only pairs of PRs from the same repository, the mean v4 AUC against `iterated` is 0.597 on holdout-2 and 0.607 on the
@@ -1217,3 +1217,24 @@ model. Retrieval (R12-H2 still has no labelled set).
 **Order.** This section is discussed and amended; the fitting code (`mergeone/eval/run13_fit.py`) is written and
 tested on holdout-2 without a model call; the power statement is computed; the section is frozen with its date,
 which starts holdout-3's clock. No model call before the tag `r13-frozen`.
+
+## R13.4 Decision, 2026-12-20: option (c), the claim is withdrawn
+
+The owner chose R13.3 item 4 (c). R13 as drafted is closed: R13-H1 is not frozen, holdout-3's clock never started,
+no model was called for it, and nothing above is edited. The evidence for the decision is holdout-2, in-sample and
+post-hoc (`results/run12/posthoc.md`, `results/run13/prefit.md`,
+`results/run13/prefit_iterated_or_change_requested.md`), and it is published as that, not as a tested result.
+
+- **Withdrawn.** mergeone does not claim that the typed questions predict which agent PRs are iterated on beyond the
+  size of the change. Within a repository, on PRs no earlier run had seen, the number of files alone ranked
+  `iterated` PRs at least as well as the eight questions did. README, `docs/EVIDENCE.md` and the site say so.
+- **Not withdrawn.** Run 3's exploratory reading (0.70–0.81 on force-pushes ≥ 2) stays in its write-up as it was
+  published; the withdrawal stands beside it. The duplicate path (runs 6B, 11), the related check, the compact state
+  and the drift monitor do not rest on this claim.
+- **Default policy, re-read rule by rule (R13.1, "what a fail changes").** `duplicate-of` rests on runs 4, 6B and 11;
+  `stale` is a count of days; `weakened-tests` and `concurrency-risk` route a described change (what it does), not a
+  forecast of rework; `maintainer-judgement` routes to a person and makes no forecast; `trivial` passes changes the
+  model calls non-logic, measured as typed triage in run 2. No rule's stated purpose is predicting iteration,
+  so no rule changes. `iterated` remains the outcome the drift monitor's slow signal and `mergeone calibrate` read:
+  those use a change in AUC over time, not its level, and are untouched.
+- **Run 13** is free for a new pre-registered question; any new draft is a new section, written before its data.

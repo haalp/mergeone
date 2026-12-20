@@ -242,7 +242,7 @@ mergeone is also a benchmark, **gatebench**. Every claim was pre-registered in [
 | 11 | Three cheaper calls: compact main call, a model-free prefilter, recalibration from a team's outcomes | ❌ compact misses one question by 0.002 · ❌ prefilter recall 0.913 (bar 0.95) · recalibration waits for 200 outcomes |
 | 12 | On 2,750 PRs no run had seen: is showing tests first no worse, and does it read test coverage better? | ✅ no worse (+0.004, CI [−0.004, 0.011]) · ❌ coverage +0.035, CI [−0.001, 0.075] does not clear zero → an option (`diff_order: focused`), not the default |
 
-What survives: typed triage of *what a change does* at System One speed and cost; a gateway that is never the bottleneck; a cheap model can tell two PRs are the same change, and a hold for duplication is right 98 times in 100 — though more than half the time the right action is a link, not a close. What does not: predicting what a project will *accept* from one diff, and — so far — finding the right PR to compare against. Open, and written down before anyone measures it: on PRs no run had seen, counting only pairs inside one repository, the eight questions ranked which agent PRs got reworked no better than the size of the change did (0.597 for the questions against 0.701 for the file count, run 12, read after the fact). Run 13 is drafted to test that with a bar; until then the claim that the questions predict rework is not made. Full write-ups: [`docs/EVIDENCE.md`](docs/EVIDENCE.md), per run `results/run*/README.md`, model ranking [`results/leaderboard.md`](results/leaderboard.md), dated short versions at [mergeone.dev/updates](https://mergeone.dev/updates/).
+What survives: typed triage of *what a change does* at System One speed and cost; a gateway that is never the bottleneck; a cheap model can tell two PRs are the same change, and a hold for duplication is right 98 times in 100 — though more than half the time the right action is a link, not a close. What does not: predicting what a project will *accept* from one diff, and — so far — finding the right PR to compare against. Withdrawn (2026-12-20): the claim that the questions predict which agent PRs get reworked. On PRs no run had seen, counting only pairs inside one repository, the number of files ranked them at least as well as the eight questions (0.701 against a mean of 0.597; the fitted combination 0.675 against 0.702 for size alone). That evidence is in-sample and read after the fact, so it is published as a reason to stop claiming, not as a tested result ([PROTOCOL.md §R13.4](PROTOCOL.md)). Full write-ups: [`docs/EVIDENCE.md`](docs/EVIDENCE.md), per run `results/run*/README.md`, model ranking [`results/leaderboard.md`](results/leaderboard.md), dated short versions at [mergeone.dev/updates](https://mergeone.dev/updates/).
 
 ## Limits, plainly
 
@@ -254,8 +254,8 @@ What survives: typed triage of *what a change does* at System One speed and cost
 ## Sponsoring
 
 mergeone is built and measured by one person, in the open, under Apache-2.0. Sponsorship pays for what the
-benchmark needs and nobody else funds: hosted model calls for each pre-registered run (run 12 cost $0.22; the drafted
-run 13 needs months of collection and a few hundred labelled PRs), the always-on pilot gateway that decides real pull
+benchmark needs and nobody else funds: hosted model calls for each pre-registered run (run 12 cost $0.22; outcome runs need months
+of collection and a few hundred labelled PRs), the always-on pilot gateway that decides real pull
 requests in shadow mode, and the time to label held PRs by hand, which is what made run 6B's 98-in-100 possible.
 Nothing is gated behind it: the binary, the benchmark, the data and every negative result stay public.
 

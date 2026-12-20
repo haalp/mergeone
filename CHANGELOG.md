@@ -2,6 +2,15 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## Run 13 draft closed, option (c) — 2026-12-20 (no model call)
+
+The owner chose R13.3 item 4 (c). PROTOCOL.md §R13.4: R13-H1 is never frozen and holdout-3's clock never started. The
+claim that the typed questions predict which agent PRs are iterated on, beyond the size of the change, is withdrawn
+from README, `docs/EVIDENCE.md` and the site. The evidence is holdout-2, in-sample and post-hoc (within a repository:
+`size` 0.702, `size + questions` 0.675, difference −0.027 [−0.063, +0.013]), and is published as a reason to stop
+claiming, not as a tested result. Run 3's exploratory reading stays as published, with the withdrawal beside it. The
+default policy was re-read rule by rule; no rule's purpose is forecasting iteration, so none changes.
+
 ## Run 13 draft, option (d) checked — 2026-12-20 (no model call)
 
 R13.3 option (d), pooling `iterated` with `change_requested`, was fitted on holdout-2 the same way
