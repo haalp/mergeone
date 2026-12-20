@@ -28,6 +28,7 @@ ROWS = Path("data/run12/h1_full.jsonl")
 OUT_FIT = Path("data/run13/fit.json")
 OUT_MD = Path("results/run13/prefit.md")
 LABEL = "iterated"
+LABELS = {"iterated": ("iterated",), "iterated_or_change_requested": ("iterated", "change_requested")}  # R13.3 option (d)
 CS = [0.01, 0.03, 0.1, 0.3, 1.0, 3.0]
 SIZE = ["log1p_churn", "log1p_files"]
 QUESTIONS = [f"logit_{q}" for q in DECISIONS_V4]
@@ -35,7 +36,7 @@ BOOT = 1000
 Z = 1.959964 + 0.841621          # two-sided 95 % and 80 % power
 
 
-def load(pred: Path = PRED, rows: Path = ROWS):
+def load(pred: Path = PRED, rows: Path = ROWS, label: str = LABEL):
     feats = {str(json.loads(l)["pr_number"]): json.loads(l).get("features") or {} for l in rows.open()}
     repos, y, X = [], [], []
     for line in pred.open():
@@ -48,7 +49,7 @@ def load(pred: Path = PRED, rows: Path = ROWS):
         for q in DECISIONS_V4:
             p = min(max(float(probs[q]), 1e-4), 1 - 1e-4)
             row.append(math.log(p / (1 - p)))
-        repos.append(r["labels"].get("repo", "")); y.append(bool(r["labels"].get(LABEL))); X.append(row)
+        repos.append(r["labels"].get("repo", "")); y.append(any(bool(r["labels"].get(k)) for k in LABELS[label])); X.append(row)
     return np.array(repos), np.array(y), np.array(X, dtype=float)
 
 
@@ -114,8 +115,10 @@ def two_stage(repos, y, a, b, n=BOOT, seed=0) -> np.ndarray:
     return out
 
 
-def main() -> None:
-    repos, y, X = load()
+def main(label: str = LABEL) -> None:
+    out_fit = OUT_FIT if label == LABEL else OUT_FIT.with_name(f"fit_{label}.json")
+    out_md = OUT_MD if label == LABEL else OUT_MD.with_name(f"prefit_{label}.md")
+    repos, y, X = load(label=label)
     Xc = centre(repos, X)
     size_cols = [0, 1]
     full_cols = list(range(X.shape[1]))
@@ -136,34 +139,35 @@ def main() -> None:
         fits[name] = {"inputs": [(SIZE + QUESTIONS)[c] for c in cols], "C": pick[name],
                       "coef": [round(float(c), 6) for c in m.coef_[0]], "intercept": round(float(m.intercept_[0]), 6)}
     doc = {"protocol": "PROTOCOL.md R13 (draft); fitted on holdout-2, run 12's control answers; no model call",
-           "label": LABEL, "n": int(len(y)), "positives": pos, "repositories": int(len(np.unique(repos))),
+           "label": label, "n": int(len(y)), "positives": pos, "repositories": int(len(np.unique(repos))),
            "repositories_with_positive": int(len(np.unique(repos[y]))),
            "centring": "every input minus its repository's mean on the data it is scored on",
            "fits": fits,
            "loro": {"within_auc_size": a_size, "within_auc_size_questions": a_full, "difference": a_full - a_size,
                     "two_stage_ci95": [float(np.quantile(d, 0.025)), float(np.quantile(d, 0.975))], "two_stage_se": se, "boot": BOOT},
-           "power": {"rule": "smallest true difference detected 80 % of the time, two-sided 95 %, SE scaled by sqrt(76/N)",
+           "power": {"rule": f"smallest true difference detected 80 % of the time, two-sided 95 %, SE scaled by sqrt({pos}/N)",
                      "mde_by_positives": {str(k): round(v, 4) for k, v in power.items()}}}
-    OUT_FIT.parent.mkdir(parents=True, exist_ok=True); OUT_MD.parent.mkdir(parents=True, exist_ok=True)
-    OUT_FIT.write_text(json.dumps(doc, indent=2) + "\n")
+    out_fit.parent.mkdir(parents=True, exist_ok=True); out_md.parent.mkdir(parents=True, exist_ok=True)
+    out_fit.write_text(json.dumps(doc, indent=2) + "\n")
     lo, hi = doc["loro"]["two_stage_ci95"]
     md = ["# Run 13 — fit and power on holdout-2 (before any holdout-3 PR; no model call)", "",
           "Built by `python -m mergeone.eval.run13_fit`. These numbers are in-sample for the choice of inputs (they were",
           "chosen after reading run 12's post-hoc table) and are not evidence for R13-H1; they set its power and freeze its",
           "coefficients. Leave-one-repository-out (LORO): each repository with a positive is scored by a model fitted on the",
           "other 42.", "",
-          f"{doc['n']} PRs, {pos} `{LABEL}` positives, {doc['repositories']} repositories ({doc['repositories_with_positive']} with a positive).", "",
+          f"{doc['n']} PRs, {pos} `{label}` positives, {doc['repositories']} repositories ({doc['repositories_with_positive']} with a positive).", "",
           "| score | L2 C (LORO) | within-repository AUC, LORO |", "|---|---|---|",
           f"| size | {pick['size']} | {a_size:.3f} |", f"| size + questions | {pick['size_questions']} | {a_full:.3f} |",
           f"| **difference** | | **{a_full - a_size:+.3f}** [{lo:+.3f}, {hi:+.3f}] (two-stage, {BOOT} draws) |", "",
           "## Power", "",
           f"Two-stage SE of the difference at {pos} positives: {se:.4f}. Smallest true difference the primary would detect 80 % of",
-          "the time, scaling the SE by √(76/N):", "", "| positives N₃ | detectable difference |", "|---|---|"]
+          f"the time, scaling the SE by √({pos}/N):", "", "| positives N₃ | detectable difference |", "|---|---|"]
     md += [f"| {k} | {v:.3f} |" for k, v in power.items()]
     md += ["", "Coefficients (centred inputs) are in `data/run13/fit.json`."]
-    OUT_MD.write_text("\n".join(md) + "\n")
+    out_md.write_text("\n".join(md) + "\n")
     print("\n".join(md))
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1] if len(sys.argv) > 1 else LABEL)
