@@ -18,7 +18,7 @@ and on holdout-2 the number of files alone (0.701) is above every question (best
 within-repository AUC the measure, defines holdout-3 (PRs created after the freeze, same 48 repositories), and
 leaves three questions open for the owner. Holdout-3's clock does not start until the section is frozen.
 
-## v0.9.1 — unreleased (group commit for the gatelog)
+## v0.9.1 — 2026-12-20 (group commit for the gatelog, read-only MCP tools)
 
 - The gatelog no longer syncs once per record while holding the store's lock. A record is written and indexed under
   the lock; the caller then waits for a group commit: the first waiter starts one `fsync` for everything written so
