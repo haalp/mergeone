@@ -33,6 +33,9 @@ leaves three questions open for the owner. Holdout-3's clock does not start unti
   Reading: no request went over one second in the three group-commit runs (the control had 101), but p99 still
   exceeds 500 ms in two of three and 1000x got slower in two of three. The disk is still the cause (tmpfs: 434 / 479
   in all six diagnosis runs). Three runs are not enough to call it fixed; the throughput job stays red when it fails.
+- Tried and not kept: a commit window (the sync leader waits a few ms for more writes). On the build machine,
+  `BenchmarkRecordParallel` per record: no window 114 µs (1 writer) / 14 µs (32); 1 ms window 1,234 / 46 µs; 3 ms
+  window 3,412 / 115 µs. Every request pays the window and fewer writes join than it costs, so it is not in the code.
 - MCP: `gate_board`, `gate_queue`, `gate_stats` and `gate_verdict` are marked read-only (`readOnlyHint`), so a client
   such as a Claude artifact can call them without asking each time; `gate_resolve` is marked as reaching outside
   (it writes the gateway's label and comment) and not destructive. mcp-go 0.17.0 → 0.25.0, the first version used
