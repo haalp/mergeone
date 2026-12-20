@@ -28,6 +28,10 @@ leaves three questions open for the owner. Holdout-3's clock does not start unti
   116–125 µs before, 15–17 µs after. 200 concurrent records needed 43 syncs in the test. This is the candidate fix
   named in the CI diagnosis below; whether it clears the 100x bar on the runner is for CI to say, and the bar is
   not moved.
+- MCP: `gate_board`, `gate_queue`, `gate_stats` and `gate_verdict` are marked read-only (`readOnlyHint`), so a client
+  such as a Claude artifact can call them without asking each time; `gate_resolve` is marked as reaching outside
+  (it writes the gateway's label and comment) and not destructive. mcp-go 0.17.0 → 0.25.0, the first version used
+  here that carries tool annotations. This closes the "not done" line of v0.8.1.
 
 ## CI throughput, diagnosis — 2026-12-08 (bar unchanged; still red when it stalls)
 

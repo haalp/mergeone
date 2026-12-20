@@ -91,6 +91,7 @@ func newServer(gw *server.Gateway, fromGit StateFn) *mcpserver.MCPServer {
 	})
 
 	s.AddTool(gomcp.NewTool("gate_verdict",
+		gomcp.WithToolAnnotation(readOnly),
 		gomcp.WithDescription("Latest stored decision for a head sha (no model call)."),
 		gomcp.WithString("repo", gomcp.Required()), gomcp.WithString("head_sha", gomcp.Required()),
 	), func(ctx context.Context, req gomcp.CallToolRequest) (*gomcp.CallToolResult, error) {
@@ -163,6 +164,7 @@ func newServer(gw *server.Gateway, fromGit StateFn) *mcpserver.MCPServer {
 	})
 
 	s.AddTool(gomcp.NewTool("gate_queue",
+		gomcp.WithToolAnnotation(readOnly),
 		gomcp.WithDescription("Pull requests that wait for a person: the latest head of every open PR the gate held or blocked and nobody has answered yet, oldest first. "+
 			"Each row has the verdict, route, rule and reason, and for a duplicate hold the other pull request. Read from the gatelog as it is on disk now, so it includes what a running gateway or `mergeone pr` wrote since this server started. No model call; nothing is written."),
 		gomcp.WithString("repo", gomcp.Description("owner/name; omit for every repository in the log")),
@@ -173,6 +175,7 @@ func newServer(gw *server.Gateway, fromGit StateFn) *mcpserver.MCPServer {
 	})
 
 	s.AddTool(gomcp.NewTool("gate_board",
+		gomcp.WithToolAnnotation(readOnly),
 		gomcp.WithDescription("Everything a read-only board shows, in one answer: the pull requests that wait for a person (with the related check's answer when the policy sets actions.related_context), "+
 			"the braid graph (open pull requests as nodes, duplicate_of edges), the gatelog's stats over a window (verdict mix, cost, drift, how often people agreed), and the policy's mode. "+
 			"Read from the gatelog as it is on disk now. No model call; nothing is written."),
@@ -191,6 +194,7 @@ func newServer(gw *server.Gateway, fromGit StateFn) *mcpserver.MCPServer {
 	})
 
 	s.AddTool(gomcp.NewTool("gate_resolve",
+		gomcp.WithToolAnnotation(gomcp.ToolAnnotation{Title: "Record a person's answer", OpenWorldHint: true}),
 		gomcp.WithDescription("Record a person's answer to a held or blocked pull request head: approve (keep it as it is), link_duplicate, or request_rebase. "+
 			"Written to the gatelog and, when the policy's actions are on, mirrored as the gateway's own label and comment; an approve also answers the related check for that head. "+
 			"It never merges or closes a pull request and never changes the verdict's own status. Recorded under the GitHub login of the gateway's token; refused without one."),
@@ -226,6 +230,7 @@ func newServer(gw *server.Gateway, fromGit StateFn) *mcpserver.MCPServer {
 	})
 
 	s.AddTool(gomcp.NewTool("gate_stats",
+		gomcp.WithToolAnnotation(readOnly),
 		gomcp.WithDescription("Gateway throughput and verdict mix over a time window."),
 		gomcp.WithNumber("window_s", gomcp.DefaultNumber(3600)),
 	), func(ctx context.Context, req gomcp.CallToolRequest) (*gomcp.CallToolResult, error) {
@@ -238,6 +243,11 @@ func newServer(gw *server.Gateway, fromGit StateFn) *mcpserver.MCPServer {
 
 	return s
 }
+
+// readOnly marks a tool that reads the gatelog and nothing else: no model call, no write, no GitHub call. Clients
+// (Claude artifacts among them) may then call it without asking each time. Every other tool keeps the library's
+// default (may write, may reach outside).
+var readOnly = gomcp.ToolAnnotation{ReadOnlyHint: true, IdempotentHint: true}
 
 func errResult(msg string) *gomcp.CallToolResult {
 	r := gomcp.NewToolResultText(msg)
