@@ -119,3 +119,30 @@ func TestExplainAgreesWithMatchAndMeasuresDistance(t *testing.T) {
 		t.Fatalf("exactly one rule fires, got %d", fired)
 	}
 }
+
+// Patterns are UTF-8 too: a rule on a directory with non-ASCII letters must match its files.
+func TestPathRulesNonASCII(t *testing.T) {
+	g := gateFor(t, `version: 1
+model: mock
+question_set: v2
+calibration: none
+rules:
+  - name: guarded
+    paths: ["çalışma/**", "**/日本/*.md", "kök/?.txt"]
+    verdict: hold
+    route: human
+    reason: guarded path
+default: { verdict: pass, route: auto-merge }
+`)
+	for file, want := range map[string]string{
+		"çalışma/a/b.go": "guarded",
+		"docs/日本/x.md":   "guarded",
+		"kök/ş.txt":      "guarded",
+		"calisma/a.go":   "default",
+		"kök/şş.txt":     "default",
+	} {
+		if rule, _ := g.MatchPaths(nil, []string{file}); rule != want {
+			t.Errorf("%s: rule %q, want %q", file, rule, want)
+		}
+	}
+}
