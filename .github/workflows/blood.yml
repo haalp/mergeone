@@ -1,0 +1,23 @@
+# The experimental gateway in blood/ must decide exactly as the Go one does.
+name: blood
+on:
+  push: { paths: ["blood/**", "gate/internal/**", ".github/workflows/blood.yml"] }
+  pull_request: { paths: ["blood/**", "gate/internal/**", ".github/workflows/blood.yml"] }
+permissions:
+  contents: read
+jobs:
+  parity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: gate/go.mod, cache-dependency-path: gate/go.sum }
+      - name: Install Blood 0.0.22
+        run: |
+          curl -fsSLo install.sh https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.sh
+          sh install.sh --version 0.0.22
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: blood check && blood test
+        working-directory: blood
+      - run: python3 blood/tests/parity.py
