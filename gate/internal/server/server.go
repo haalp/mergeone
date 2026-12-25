@@ -358,10 +358,12 @@ func (gw *Gateway) run(j *store.Job) (err error) {
 		if gw.GitHub == nil {
 			return fmt.Errorf("no state in payload and no GitHub token to fetch PR %d", pr)
 		}
-		state, paths, sha, meta, files, err = gw.GitHub.PRStateMeta(repo, pr)
+		var head string
+		state, paths, head, meta, files, err = gw.GitHub.PRStateMeta(repo, pr)
 		if err != nil {
-			return err
+			return err // sha stays the job's own, so the error verdict is recorded and posted on that head
 		}
+		sha = head
 		rctx = PRContext(meta, files)
 		if gw.GitHub.DiffOrder == engine.DiffOrderFocused {
 			rctx["diff_order"] = engine.DiffOrderFocused // the gatelog says which rendering the model read

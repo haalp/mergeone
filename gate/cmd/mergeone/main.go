@@ -330,7 +330,7 @@ func cmdIndex(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	gh := server.NewGitHub(models.GitHubTokenFromEnv())
+	gh := githubAt(models.GitHubTokenFromEnv())
 	if gh == nil {
 		return fail(fmt.Errorf("GITHUB_TOKEN required"))
 	}
@@ -393,7 +393,7 @@ func cmdServe(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	gw := server.New(g, st, server.NewGitHub(models.GitHubTokenFromEnv()), *workers, *public)
+	gw := server.New(g, st, githubAt(models.GitHubTokenFromEnv()), *workers, *public)
 	gw.Memory = memoryOf(g)
 	gw.AllowUnsignedWebhooks = *allowUnsigned
 	if *webhookRate > 0 {
@@ -481,10 +481,13 @@ func gitContext(repo, base string, files []server.FileStat) map[string]any {
 	return server.PRContext(engine.PRMeta{Base: ref}, files)
 }
 
-// newGitHub is the CLI's GitHub client: GITHUB_TOKEN authorises, GITHUB_API_URL (set by GitHub Actions, and on
-// GitHub Enterprise) overrides the API base. Nil without a token.
-func newGitHub() *server.GitHub {
-	gh := server.NewGitHub(getenv("GITHUB_TOKEN"))
+// newGitHub is the CLI's GitHub client, authorised by GITHUB_TOKEN. Nil without a token.
+func newGitHub() *server.GitHub { return githubAt(getenv("GITHUB_TOKEN")) }
+
+// githubAt is a GitHub client for token; GITHUB_API_URL (set by GitHub Actions, and on GitHub Enterprise)
+// overrides the API base. Nil without a token.
+func githubAt(token string) *server.GitHub {
+	gh := server.NewGitHub(token)
 	if gh != nil {
 		if u := strings.TrimRight(getenv("GITHUB_API_URL"), "/"); u != "" {
 			gh.API = u
@@ -847,7 +850,7 @@ func cmdMCP(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	gw := server.New(g, st, server.NewGitHub(models.GitHubTokenFromEnv()), 4, "")
+	gw := server.New(g, st, githubAt(models.GitHubTokenFromEnv()), 4, "")
 	gw.Memory = memoryOf(g)
 	defer gw.Stop()
 	if inSession() {
