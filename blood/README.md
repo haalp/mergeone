@@ -10,7 +10,7 @@ the product.
 ## Run it
 
 ```sh
-cd blood && blood build app.main -o mergeone-blood
+cd blood && blood pkg fetch && blood build app.main -o mergeone-blood
 ./mergeone-blood pr --policy ../.mergeone.yaml --assets DIR --repo .. --base main --head HEAD
 ./mergeone-blood serve --policy ../.mergeone.yaml --assets DIR --port 8787
 ```
@@ -46,7 +46,7 @@ Also missing: the gatelog, the portal, MCP, the circuit breaker and debouncing. 
 ## The same verdict
 
 ```sh
-python3 blood/tests/parity.py        # needs go, git and blood
+(cd blood && blood pkg fetch); python3 blood/tests/parity.py        # needs go, git and blood
 ```
 
 This builds both gateways and compares every field of the verdict, including the hash of the text the model reads. A stand-in answers

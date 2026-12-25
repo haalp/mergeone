@@ -18,6 +18,6 @@ jobs:
           curl -fsSLo install.sh https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.sh
           sh install.sh --version 0.0.22
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-      - run: blood check && blood test
+      - run: blood pkg fetch && blood check && blood test
         working-directory: blood
       - run: python3 blood/tests/parity.py
