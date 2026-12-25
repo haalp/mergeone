@@ -2,6 +2,14 @@
 
 Protocol changes after freeze are listed here with a reason. Metric thresholds in PROTOCOL.md §6 are never edited after results exist.
 
+## Unreleased — the gateway fails closed on a half-read pull request
+
+- A file list or diff that GitHub does not give (for example HTTP 406 for a diff that is too large) is now an error,
+  so the verdict is `on_error`. Before, the model decided on the text of GitHub's error message.
+- When a pull request can't be read, the `on_error` verdict is recorded and posted on the job's own head. Before, the
+  head was lost: no status was posted and the record had no head.
+- `serve`, `mcp` and `index` respect `GITHUB_API_URL`, as `pr` already did.
+
 ## Run 13 draft closed, option (c) — 2026-12-20 (no model call)
 
 The owner chose R13.3 item 4 (c). PROTOCOL.md §R13.4: R13-H1 is never frozen and holdout-3's clock never started. The

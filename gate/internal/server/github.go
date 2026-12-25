@@ -70,7 +70,10 @@ func (g *GitHub) do(method, url, accept string, body any) ([]byte, int, error) {
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
+	if err != nil { // a body that was cut off is not an answer
+		return nil, resp.StatusCode, err
+	}
 	return b, resp.StatusCode, nil
 }
 
@@ -95,6 +98,8 @@ func (g *GitHub) PRStateMeta(repo string, pr int) (state string, paths []string,
 // PRStateMetaAt is PRStateMeta for a given head sha. With sha empty or equal to the PR's current head it is
 // exactly PRStateMeta (files and diff of the PR); for an older head it renders the same PR metadata over
 // base...sha (the compare API, as the PR's own diff is base...head), so the state matches the sha it is keyed on.
+// Files or a diff that GitHub does not give (HTTP 406 for a diff that is too large) are an error, never a state
+// with a gap in it: the model would otherwise decide on the text of GitHub's error message.
 func (g *GitHub) PRStateMetaAt(repo string, pr int, sha string) (state string, paths []string, headSHA string, pm engine.PRMeta, files []FileStat, err error) {
 	meta, code, err := g.do("GET", fmt.Sprintf("%s/repos/%s/pulls/%d", g.API, repo, pr), "application/vnd.github+json", nil)
 	if err != nil || code != 200 {
@@ -124,12 +129,10 @@ func (g *GitHub) PRStateMetaAt(repo string, pr int, sha string) (state string, p
 	if cf, cd, ok := g.diffs.get(repo, pr, sha); ok {
 		files, diff = cf, cd
 	} else if sha == m.Head.SHA {
-		filesOK := true
 		for page := 1; page <= 30; page++ {
 			b, code, err := g.do("GET", fmt.Sprintf("%s/repos/%s/pulls/%d/files?per_page=100&page=%d", g.API, repo, pr, page), "application/vnd.github+json", nil)
 			if err != nil || code != 200 {
-				filesOK = false
-				break
+				return "", nil, "", pm, nil, fmt.Errorf("GET files of pull %d: %d %v", pr, code, err)
 			}
 			var fs []ghFile
 			_ = json.Unmarshal(b, &fs)
@@ -141,10 +144,11 @@ func (g *GitHub) PRStateMetaAt(repo string, pr int, sha string) (state string, p
 			}
 		}
 		d, code, err := g.do("GET", fmt.Sprintf("%s/repos/%s/pulls/%d", g.API, repo, pr), "application/vnd.github.diff", nil)
-		diff = string(d)
-		if filesOK && err == nil && code == 200 { // only complete fetches are cached
-			g.diffs.put(repo, pr, sha, files, diff)
+		if err != nil || code != 200 {
+			return "", nil, "", pm, nil, fmt.Errorf("GET diff of pull %d: %d %v", pr, code, err)
 		}
+		diff = string(d)
+		g.diffs.put(repo, pr, sha, files, diff)
 	} else {
 		cmp := fmt.Sprintf("%s/repos/%s/compare/%s...%s", g.API, repo, m.Base.Ref, sha)
 		b, code, err := g.do("GET", cmp, "application/vnd.github+json", nil)
@@ -159,10 +163,11 @@ func (g *GitHub) PRStateMetaAt(repo string, pr int, sha string) (state string, p
 			files = append(files, FileStat{f.Filename, f.Additions, f.Deletions})
 		}
 		d, code, err := g.do("GET", cmp, "application/vnd.github.diff", nil)
-		diff = string(d)
-		if err == nil && code == 200 {
-			g.diffs.put(repo, pr, sha, files, diff)
+		if err != nil || code != 200 {
+			return "", nil, "", pm, nil, fmt.Errorf("GET diff %s...%s: %d %v", m.Base.Ref, sha, code, err)
 		}
+		diff = string(d)
+		g.diffs.put(repo, pr, sha, files, diff)
 	}
 	for _, f := range files {
 		paths = append(paths, f.Path)
