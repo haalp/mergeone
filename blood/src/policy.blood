@@ -1,0 +1,157 @@
+/// Reads the same .mergeone.yaml as the Go gateway. What this one can't do yet is refused here, before
+/// anything is decided: a policy must never mean less than its author thinks.
+namespace policy
+
+pub struct Bad { why: str }
+
+@derive(std.Eq, std.Show)
+pub struct Outcome { verdict: str, route: str, reason: str }
+
+pub struct Cond { question: str, op: str, value: f64 }
+
+pub struct Rule { name: str, when: Vec<Cond>, paths: Vec<glob.Glob>, paths_only: Vec<glob.Glob>, outcome: Outcome }
+
+pub struct Provider {
+    dialect: str,
+    endpoint: str,
+    key_env: str,
+    key_optional: bool,
+    model_id: str,
+    input_per_mtok: f64,
+    output_per_mtok: f64,
+}
+
+pub struct Policy {
+    model: str,
+    /// Pins another model than the registry's row does; "" for none.
+    model_id: str,
+    /// The `provider:` block, or null.
+    provider: std.json.Value,
+    question_set: str,
+    calibration: str,
+    always_human_paths: Vec<str>,
+    rules: Vec<Rule>,
+    otherwise: Outcome,
+    on_error: Outcome,
+    retries: u64,
+    backoff_ms: u64,
+    max_backoff_ms: u64,
+}
+
+fn bad(why: str) -> Bad { Bad { why: why.clone() } }
+
+fn list(v: std.json.Value, what: str) -> Vec<std.json.Value> fails { Bad } {
+    if v.is_null() { return [] }
+    if !v.is_array() { fail bad("$what: want a list") }
+    tree.items(v)
+}
+
+fn texts(v: std.json.Value, what: str) -> Vec<str> fails { Bad } { [tree.text(x) for x in list(v, what)?] }
+
+fn flag(v: std.json.Value, otherwise: bool, what: str) -> bool fails { Bad } {
+    if v.is_null() { return otherwise }
+    v.as_bool() ?? fail bad("$what: want true or false")
+}
+
+pub fn number(v: std.json.Value, otherwise: f64, what: str) -> f64 fails { Bad } {
+    if v.is_null() { return otherwise }
+    v.as_f64() ?? fail bad("$what: want a number")
+}
+
+fn outcome(v: std.json.Value) -> Outcome { Outcome { verdict: tree.text(tree.child(v, "verdict")), route: tree.text(tree.child(v, "route")), reason: tree.text(tree.child(v, "reason")) } }
+
+/// ">= 0.6", taken apart.
+pub fn condition(question: str, s: str) -> Cond fails { Bad } {
+    let t = s.trim().clone()
+    for op in [">=", "<=", "==", ">", "<"] {
+        if !t.starts_with(op) { continue }
+        let rest = t[op.len()..t.len()].trim().clone()
+        for i in 0..rest.len() { if rest.byte(i) != '.' && (rest.byte(i) < '0' || rest.byte(i) > '9') { fail bad("bad condition \"$s\" for $question") } }
+        let value = try { std.num.parse_f64(rest)? } catch { _ => fail bad("bad condition \"$s\" for $question") }
+        return Cond { question: question.clone(), op: op.clone(), value }
+    }
+    fail bad("bad condition \"$s\" for $question")
+}
+
+/// "500ms" or "30s" in milliseconds.
+pub fn duration(s: str, otherwise: u64, what: str) -> u64 fails { Bad } {
+    if s.is_empty() { return otherwise }
+    let units: Vec<(str, f64)> = [("ms", 1.0), ("s", 1000.0), ("m", 60000.0)]
+    for u in units {
+        if !s.ends_with(u.0) { continue }
+        let n = try { std.num.parse_f64(s[0..s.len() - u.0.len()])? } catch { _ => continue }
+        if n < 0.0 { break }
+        return (n * u.1).to_u64()
+    }
+    fail bad("$what \"$s\": want a duration such as 500ms or 30s")
+}
+
+fn globs(v: std.json.Value, what: str) -> Vec<glob.Glob> fails { Bad } {
+    let out: Vec<glob.Glob> = []
+    for p in texts(v, what)? {
+        if p.trim().is_empty() { fail bad("$what: empty path pattern") }
+        out.push(glob.compile(p))
+    }
+    out
+}
+
+/// The features of the Go gateway that this one doesn't have. Leaving one out in silence would change verdicts.
+fn unsupported(v: std.json.Value) -> str fails { Bad } {
+    if flag(tree.child(tree.child(v, "memory"), "enabled"), false, "memory.enabled")? { return "memory.enabled: true (no pull request memory here)" }
+    if flag(tree.child(tree.child(v, "drift"), "enabled"), false, "drift.enabled")? { return "drift.enabled: true (no drift monitor here)" }
+    if number(tree.child(v, "max_rounds"), 0.0, "max_rounds")? != 0.0 { return "max_rounds (no record of earlier verdicts here)" }
+    let budget = tree.child(v, "budget")
+    if number(tree.child(budget, "daily_usd"), 0.0, "budget.daily_usd")? != 0.0 || number(tree.child(budget, "per_repo_daily_usd"), 0.0, "budget.per_repo_daily_usd")? != 0.0 { return "budget (no record of the spending here)" }
+    if flag(tree.child(tree.child(v, "actions"), "enabled"), false, "actions.enabled")? { return "actions.enabled: true (this gateway writes nothing to GitHub)" }
+    let order = tree.text(tree.child(v, "diff_order"))
+    if order != "" && order != "original" { return "diff_order: $order" }
+    ""
+}
+
+pub fn read(source: str) -> Policy fails { Bad } {
+    let .Some(v) = tree.of_yaml(source) else { fail bad("not valid YAML, or a key said twice") }
+    if !v.is_object() && !v.is_null() { fail bad("want a mapping at the top") }
+    let missing = unsupported(v)?
+    if !missing.is_empty() { fail bad("the Blood gateway doesn't support $missing") }
+    let set = tree.text(tree.child(v, "question_set"))
+    if set.is_empty() { set = "v2" }
+    if set != "v2" && set != "v4" { fail bad("question_set $set: use v2 or v4") }
+    let rules: Vec<Rule> = []
+    for r in list(tree.child(v, "rules"), "rules")? {
+        let name = tree.text(tree.child(r, "name"))
+        let when: Vec<Cond> = []
+        let w = tree.child(r, "when")
+        if w.is_object() {
+            for q in tree.keys(w) { when.push(try { condition(q, tree.text(tree.child(w, q)))? } catch { Bad { why } => fail bad("rule \"$name\": $why") }) }
+        } else if !w.is_null() { fail bad("rule \"$name\": when: want a mapping") }
+        rules.push(Rule {
+            when,
+            paths: globs(tree.child(r, "paths"), "rule \"$name\": paths")?,
+            paths_only: globs(tree.child(r, "paths_only"), "rule \"$name\": paths_only")?,
+            outcome: outcome(r),
+            name,
+        })
+    }
+    let otherwise = outcome(tree.child(v, "default"))
+    if otherwise.verdict.is_empty() { otherwise = Outcome { verdict: "pass", route: "auto-merge", reason: "" } }
+    let on_error = outcome(tree.child(v, "on_error"))
+    if on_error.verdict.is_empty() { on_error = Outcome { verdict: "hold", route: "human", reason: "Decision model unavailable" } }
+    let again = tree.child(v, "resilience")
+    let retries = number(tree.child(again, "retries"), 2.0, "resilience.retries")?
+    if retries < 0.0 { fail bad("resilience.retries: want >= 0") }
+    let model = tree.text(tree.child(v, "model"))
+    Policy {
+        model: if model.is_empty() { "jev" } else { model },
+        model_id: tree.text(tree.child(v, "model_id")),
+        provider: tree.child(v, "provider"),
+        question_set: set,
+        calibration: tree.text(tree.child(v, "calibration")),
+        always_human_paths: texts(tree.child(v, "always_human_paths"), "always_human_paths")?,
+        rules,
+        otherwise,
+        on_error,
+        retries: retries.to_u64(),
+        backoff_ms: duration(tree.text(tree.child(again, "backoff")), 500, "resilience.backoff")?,
+        max_backoff_ms: duration(tree.text(tree.child(again, "max_backoff")), 8000, "resilience.max_backoff")?,
+    }
+}
