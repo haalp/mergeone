@@ -77,8 +77,9 @@ def noul(probs): return {q: {"type": "noul", "noul": p} for q, p in probs.items(
 class Two:
     def __init__(self, work, go, blood, port):
         self.work, self.go, self.blood, self.port, self.count = work, go, blood, port, 0
-        self.env = {**os.environ, "PARITY_KEY": "not-a-real-key", "MERGEONE_ASSETS": str(work / "assets")}
-        self.env.pop("GITHUB_TOKEN", None)
+        # On GitHub's own machines these would tell the gateways which pull request to look at.
+        clean = {k: v for k, v in os.environ.items() if not k.startswith(("GITHUB_", "MERGEONE_"))}
+        self.env = {**clean, "PARITY_KEY": "not-a-real-key", "MERGEONE_ASSETS": str(work / "assets")}
 
     def policy(self, text):
         path = self.work / "policy.yaml"
