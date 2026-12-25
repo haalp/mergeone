@@ -1,0 +1,15 @@
+namespace app
+
+test "only GitHub's own signature is taken" {
+    // From GitHub's documentation on validating deliveries.
+    let (secret, body) = ("It's a Secret to Everybody", std.bytes.of_str("Hello, World!"))
+    assert signed(secret, body.view_of(), "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17")
+    assert !signed(secret, body.view_of(), "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e18")
+    assert !signed(secret, body.view_of(), "757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17")
+    assert !signed("", body.view_of(), "sha256=")
+}
+
+test "a repository's name can't lead elsewhere" {
+    assert repository("haalp/mergeone") && repository("a.b/c_d-1")
+    assert !repository("a") && !repository("a/..") && !repository("a/b/c") && !repository("a/b?c") && !repository("/b")
+}

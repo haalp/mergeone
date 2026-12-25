@@ -1,0 +1,127 @@
+namespace app
+
+/// POST /decide, as in the Go gateway. `wait` and `actions` are accepted and make no difference here.
+@derive(std.Json)
+struct Ask { repo: str = "", pr: u64 = 0, head_sha: str = "", state: str = "", paths: Vec<str> = [] }
+
+const DELIVERIES: u64 = 4096
+
+fn answer(status: u16, text: str) -> http.Response { http.Response.text(status, text.clone()).with_content_type("application/json") }
+
+/// {"key": "value"}
+fn say(status: u16, key: str, value: str) -> http.Response {
+    let out = std.json.object()
+    out.push(key, word(value))
+    answer(status, std.json.ObjectBuilder.finish(move out).encode())
+}
+
+/// Whether `header` is GitHub's signature of the body: "sha256=" and the HMAC in hexadecimal.
+pub fn signed(secret: str, body: [u8], header: str) -> bool {
+    if secret.is_empty() || !header.starts_with("sha256=") { return false }
+    let mac = std.crypto.hmac_sha256(std.bytes.of_str(secret).view_of(), body)
+    std.crypto.ct_eq(std.bytes.of_str(std.enc.hex_32(mac)).view_of(), std.bytes.of_str(header[7..header.len()]).view_of())
+}
+
+/// owner/name, and nothing that would lead a request elsewhere.
+pub fn repository(s: str) -> bool {
+    let parts = s.split("/")
+    if parts.len() != 2 { return false }
+    for p in parts {
+        if p.is_empty() || p == "." || p == ".." { return false }
+        for c in std.bytes.of_str(p) { if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.') { return false } }
+    }
+    true
+}
+
+fn fetch(h: Hook, path: str, accept: str) -> Vec<u8> needs { http.Client } fails { Stop } {
+    let got = try { http.Client.execute(http.ClientRequest.get("${h.api}$path").with_bearer(h.token)?.with_header("Accept", accept)?.with_header("User-Agent", "mergeone-blood")?)? }
+        catch { _ => fail stop("GitHub can't be reached") }
+    if got.status != 200 { fail stop("GitHub answered HTTP ${got.status} to $path") }
+    [b for b in got.bytes()]
+}
+
+fn fetched(h: Hook, path: str) -> std.json.Value needs { http.Client } fails { Stop } {
+    let text = std.text.from_utf8(fetch(h, path, "application/vnd.github+json")?) ?? fail stop("GitHub's answer to $path isn't UTF-8")
+    tree.of_json(text) ?? fail stop("GitHub's answer to $path isn't JSON")
+}
+
+/// The pull request as the model reads it, its files, and its head now. A part that can't be read is an error, not a gap.
+fn from_github(h: Hook, repo: str, pr: u64) -> (Vec<u8>, Vec<str>, str) needs { http.Client } fails { Stop } {
+    let about = fetched(h, "/repos/$repo/pulls/$pr")?
+    let files: Vec<state.File> = []
+    for page in 1..31u64 {
+        let some = tree.items(fetched(h, "/repos/$repo/pulls/$pr/files?per_page=100&page=$page")?)
+        for f in some { files.push(state.File { path: tree.text(tree.child(f, "filename")), added: tree.child(f, "additions").as_u64() ?? 0, removed: tree.child(f, "deletions").as_u64() ?? 0 }) }
+        if some.len() < 100 { break }
+    }
+    let diff = fetch(h, "/repos/$repo/pulls/$pr", "application/vnd.github.diff")?
+    let paths = [f.path.clone() for f in files]
+    let body = std.bytes.of_str(tree.text(tree.child(about, "body")))
+    (state.render(tree.text(tree.child(about, "title")), body.view_of(), files, diff.view_of()), paths, tree.text(tree.child(tree.child(about, "head"), "sha")))
+}
+
+/// A pull request event, decided before GitHub gets its answer. Nothing is written to GitHub.
+fn event(s: Setup, body: [u8]) -> http.Response needs { http.Client, std.sys.Clock, std.sys.Stdio } {
+    let text = std.text.from_utf8_slice(body) ?? return say(400, "error", "bad payload")
+    let .Some(v) = tree.of_json(text) else { return say(400, "error", "bad payload") }
+    let action = tree.text(tree.child(v, "action"))
+    if action != "opened" && action != "synchronize" && action != "reopened" && action != "ready_for_review" { return say(200, "ignored", action) }
+    let repo = tree.text(tree.child(tree.child(v, "repository"), "full_name"))
+    let change = tree.child(v, "pull_request")
+    let (pr, sha) = (tree.child(change, "number").as_u64() ?? 0, tree.text(tree.child(tree.child(change, "head"), "sha")))
+    if !repository(repo) || pr == 0 || sha.is_empty() { return say(400, "error", "bad payload: no repository, number or head") }
+    let verdict = try {
+        let (state_, files, now) = from_github(s.hook, repo, pr)?
+        // A newer push has its own event.
+        if now != sha { return say(200, "superseded", now) }
+        decide(s, state_.view_of(), files)
+    } catch { Stop { why } => {
+        let o = s.policy.on_error.clone()
+        unasked(policy.Outcome { reason: "${o.reason}: $why", ..o }, "on_error", "", why)
+    } }
+    let line = shown(verdict, [("repo", word(repo)), ("pr", std.json.Value.from_u64(pr)), ("head_sha", word(sha))])
+    std.sys.Stdio.write_out("$line\n") ?? std.sys.Stdio.eprintln("mergeone-blood: the verdict on $repo#$pr can't be printed")
+    answer(200, line)
+}
+
+/// One request at a time: the model's answer is waited for before the next one is read.
+layer Gateway(s: Setup): http.App needs { http.Client, std.sys.Clock, std.sys.Stdio } {
+    /// Deliveries that were answered, so that a repeated one isn't paid for twice.
+    let seen: std.sync.Shared<std.sync.Mutex<Vec<str>>> = std.sync.Shared.new_mutex<Vec<str>>([])
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/healthz", 0)?
+        b.add(.Post, "/decide", 1)?
+        b.add(.Post, "/webhook/github", 2)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(a) { return a }
+        if req.route_id == 0 {
+            let out = std.json.object()
+            out.push("ok", std.json.Value.Bool { value: true })
+            out.push("model", word(s.endpoint.name))
+            return answer(200, std.json.ObjectBuilder.finish(move out).encode())
+        }
+        if req.route_id == 2 {
+            if s.hook.secret.is_empty() { return say(401, "error", "webhook secret not configured: set MERGEONE_WEBHOOK_SECRET") }
+            if !signed(s.hook.secret, req.body_bytes(), req.header("X-Hub-Signature-256") ?? "") { return say(401, "error", "bad signature") }
+            let kind = req.header("X-GitHub-Event") ?? ""
+            if kind != "pull_request" { return say(200, "ignored", kind) }
+            let delivery = req.header("X-GitHub-Delivery") ?? ""
+            let again = !delivery.is_empty() && std.sync.Shared.with_mutex(seen, { mut all =>
+                let known = all.contains(delivery)
+                if !known {
+                    if all.len() == DELIVERIES { all.clear() }
+                    all.push(delivery.clone())
+                }
+                known
+            })
+            if again { return say(200, "duplicate", delivery) }
+            return event(s, req.body_bytes())
+        }
+        let ask = try { std.json.decode<Ask>(std.text.from_utf8_slice(req.body_bytes())?)? } catch { _ => return say(400, "error", "need repo, head_sha, state") }
+        if ask.repo.is_empty() || ask.head_sha.is_empty() || ask.state.is_empty() { return say(400, "error", "need repo, head_sha, state") }
+        answer(200, shown(decide(s, std.bytes.of_str(ask.state).view_of(), ask.paths), []))
+    }
+}
