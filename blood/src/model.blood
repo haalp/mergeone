@@ -1,0 +1,146 @@
+/// Asks a decision model that speaks the System One schema. The rows of models.yaml and a policy's
+/// `provider:` block say where it is.
+namespace model
+
+pub struct Endpoint {
+    name: str,
+    url: str,
+    /// "" when the endpoint needs none.
+    key: str,
+    /// Keeps the key out of messages: the name of the variable it came from.
+    key_env: str,
+    model_id: str,
+    input_per_mtok: f64,
+    output_per_mtok: f64,
+    questions: std.json.Value,
+}
+
+pub struct Answer {
+    /// An answer that didn't come is NaN.
+    probs: Map<str, f64>,
+    version: str,
+    input_tokens: u64,
+    output_tokens: u64,
+    cost_usd: f64,
+    error: str,
+    attempts: u64,
+}
+
+pub struct Bad { why: str }
+
+/// ${VAR} and ${VAR:-otherwise}
+pub fn expanded(s: str) -> str needs { std.sys.Env } {
+    let parts = s.split("$${")
+    let out = parts[0].clone()
+    for i in 1..parts.len() {
+        let end = parts[i].find("}") ?? parts[i].len()
+        if end == parts[i].len() {
+            out.push("$${${parts[i]}")
+            continue
+        }
+        let inside = parts[i][0..end].clone()
+        let cut = inside.find(":-") ?? inside.len()
+        let name = inside[0..cut].clone()
+        out.push(std.sys.Env.var(name) ?? (if cut < inside.len() { inside[cut + 2..inside.len()].clone() } else { "" }))
+        out.push(parts[i][end + 1..parts[i].len()])
+    }
+    out
+}
+
+fn said(p: policy.Policy, row: std.json.Value, key: str) -> std.json.Value {
+    let own = tree.child(p.provider, key)
+    if own.is_null() { tree.child(row, key) } else { own }
+}
+
+/// The endpoint for the policy's model: its row in the registry, with what `provider:` says on top.
+pub fn endpoint(p: policy.Policy, registry: std.json.Value, questions: std.json.Value) -> Endpoint needs { std.sys.Env } fails { Bad } {
+    let row = tree.child(tree.child(registry, "models"), p.model)
+    if row.is_null() && !p.provider.is_object() { fail Bad { why: "unknown model \"${p.model}\": add it to models.yaml or give a provider: block" } }
+    let dialect = tree.text(said(p, row, "dialect"))
+    if dialect != "" && dialect != "systemone" && dialect != "decide" { fail Bad { why: "model ${p.model}: the Blood gateway doesn't speak the dialect $dialect" } }
+    let key_env = tree.text(said(p, row, "key_env"))
+    let key = if key_env.is_empty() { "" } else { std.sys.Env.var(key_env) ?? "" }
+    if key.is_empty() && !(said(p, row, "key_optional").as_bool() ?? false) { fail Bad { why: "model ${p.model}: ${if key_env.is_empty() { "key_env" } else { key_env.clone() }} not set" } }
+    Endpoint {
+        name: p.model.clone(),
+        url: expanded(tree.text(said(p, row, "endpoint"))),
+        key,
+        key_env,
+        model_id: if p.model_id.is_empty() { expanded(tree.text(said(p, row, "model_id"))) } else { p.model_id.clone() },
+        input_per_mtok: said(p, row, "input_per_mtok").as_f64() ?? 0.0,
+        output_per_mtok: said(p, row, "output_per_mtok").as_f64() ?? 0.0,
+        questions: questions.clone(),
+    }
+}
+
+fn request(e: Endpoint, state_: str, asked: Vec<str>) -> str {
+    let wanted = std.json.object()
+    for q in asked {
+        let one = tree.child(e.questions, q)
+        if !one.is_null() { wanted.push(q, one) }
+    }
+    let body = std.json.object()
+    body.push("state", std.json.Value.Str { value: state_.clone() })
+    body.push("model", std.json.Value.Str { value: e.model_id.clone() })
+    body.push("questions", std.json.ObjectBuilder.finish(move wanted))
+    std.json.ObjectBuilder.finish(move body).encode()
+}
+
+fn failed(asked: Vec<str>, version: str, error: str, attempts: u64) -> Answer {
+    let probs: Map<str, f64> = Map.new()
+    for q in asked { probs.insert(q.clone(), std.f64.NAN) }
+    Answer { probs, version: version.clone(), input_tokens: 0, output_tokens: 0, cost_usd: 0.0, error: error.clone(), attempts }
+}
+
+fn probability(a: std.json.Value) -> f64 {
+    for key in ["noul", "probability"] { if tree.child(a, key).as_f64() is .Some(p) { return p } }
+    let all = tree.child(a, "probabilities")
+    if !all.is_object() { return std.f64.NAN }
+    tree.child(all, "yes").as_f64() ?? tree.child(all, "true").as_f64() ?? 0.0
+}
+
+/// What the endpoint's reply says.
+pub fn understood(e: Endpoint, text: str, asked: Vec<str>, attempts: u64) -> Answer {
+    let .Some(v) = tree.of_json(text) else { return failed(asked, e.model_id, "bad JSON", attempts) }
+    let answers = tree.child(v, "answers")
+    if !answers.is_object() { answers = tree.child(v, "decisions") }
+    let probs: Map<str, f64> = Map.new()
+    for q in asked { probs.insert(q.clone(), probability(tree.child(answers, q))) }
+    let usage = tree.child(v, "usage")
+    let (read, wrote) = (tree.child(usage, "input_tokens").as_u64() ?? 0, tree.child(usage, "output_tokens").as_u64() ?? 0)
+    Answer {
+        probs,
+        version: tree.text(tree.child(v, "model")),
+        input_tokens: read,
+        output_tokens: wrote,
+        cost_usd: read.to_f64() * e.input_per_mtok / 1e6 + wrote.to_f64() * e.output_per_mtok / 1e6,
+        error: "",
+        attempts,
+    }
+}
+
+/// Connection errors, 429 and 5xx are tried again, each time after twice the wait. A Retry-After can make it longer.
+pub fn ask(e: Endpoint, state_: str, asked: Vec<str>, p: policy.Policy) -> Answer needs { http.Client, std.sys.Clock } {
+    let body = request(e, state_, asked)
+    let wait = p.backoff_ms
+    let attempts: u64 = 0
+    while true {
+        attempts += 1
+        let (error, transient, after) = try {
+            let r = http.ClientRequest.post(e.url).with_json_body(body).with_timeout(http.ClientTimeout { total_ms: 30_000 })
+            if !e.key.is_empty() { r = r.with_bearer(e.key)? }
+            let got = http.Client.execute(r)?
+            if got.status == 200 { return understood(e, got.text() ?? "", asked, attempts) }
+            let said = got.text() ?? ""
+            ("HTTP ${got.status}: ${said[0..said.floor_char_boundary(std.num.min(said.len(), 300))]}", got.status == 429 || got.status >= 500, got.retry_after_secs() ?? 0)
+        } catch {
+            http.ClientError.Request { kind, .. } => ("ConnectError: $kind", true, 0u64),
+            http.ClientError.Response { status, .. } => ("ConnectError: the reply to HTTP $status can't be read", true, 0u64),
+            _ => ("${e.key_env} can't be sent as a header", false, 0u64),
+        }
+        if !transient || attempts > p.retries { return failed(asked, e.model_id, error, attempts) }
+        std.sys.Clock.sleep(std.time.millis(std.num.min(std.num.max(wait, after * 1000), p.max_backoff_ms).to_i64()))
+        wait = std.num.min(wait * 2, p.max_backoff_ms)
+    }
+    failed(asked, e.model_id, "unreachable", attempts)
+}

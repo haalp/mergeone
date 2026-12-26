@@ -1,0 +1,73 @@
+/// Path patterns of a rule: `*` inside one segment, `**` across segments, `?` one character. A trailing `/`
+/// means everything under a directory, and a pattern without a slash matches the file name at any depth.
+namespace glob
+
+enum Part { Byte { b: u8 }, One, Segment, Across, Folders }
+
+pub struct Glob { parts: Vec<Part> }
+
+pub fn compile(pattern: str) -> Glob {
+    let p = pattern.trim().clone()
+    if p.starts_with("./") { p = p[2..p.len()].clone() }
+    if p.starts_with("/") { p = p[1..p.len()].clone() }
+    if p.ends_with("/") { p.push("**") }
+    let parts: Vec<Part> = []
+    if !p.contains("/") { parts.push(Part.Folders) }
+    let i: u64 = 0
+    while i < p.len() {
+        let c = p.byte(i)
+        if c == '*' && i + 1 < p.len() && p.byte(i + 1) == '*' {
+            // "**/" also matches no directory at all.
+            if i + 2 < p.len() && p.byte(i + 2) == '/' {
+                parts.push(Part.Folders)
+                i += 3
+            } else {
+                parts.push(Part.Across)
+                i += 2
+            }
+            continue
+        }
+        parts.push(if c == '*' { Part.Segment } else if c == '?' { Part.One } else { Part.Byte { b: c } })
+        i += 1
+    }
+    Glob { parts }
+}
+
+/// Whether the pattern matches the whole path. `at[k]`: the first `k` parts can match what was read so far.
+/// `within[k]`: part `k` is a `Folders` that has begun, and ends behind the next slash.
+pub fn matches(g: Glob, path: str) -> bool {
+    let n = g.parts.len()
+    let at: Vec<bool> = [k == 0 for k in 0..n + 1]
+    let within: Vec<bool> = [false for _ in 0..n + 1]
+    skip(g, mut at)
+    for i in 0..path.len() {
+        let c = path.byte(i)
+        // The rest of a character that `?` has begun with.
+        let inside = c >= 0x80 && c < 0xC0
+        let next: Vec<bool> = [false for _ in 0..n + 1]
+        let later: Vec<bool> = [false for _ in 0..n + 1]
+        for k in 0..n {
+            match g.parts[k] {
+                .Byte { b } => if at[k] && b == c { next[k + 1] = true },
+                .One => if (at[k] && c != '/' && !inside) || (inside && at[k + 1]) { next[k + 1] = true },
+                .Segment => if at[k] && c != '/' { next[k] = true },
+                .Across => if at[k] { next[k] = true },
+                .Folders => if at[k] || within[k] {
+                    later[k] = true
+                    if c == '/' { next[k + 1] = true }
+                },
+            }
+        }
+        skip(g, mut next)
+        at = next
+        within = later
+    }
+    at[n]
+}
+
+/// Parts that may match nothing let the position after them be reached too.
+fn skip(g: Glob, mut at: Vec<bool>) {
+    for k in 0..g.parts.len() {
+        if at[k] && (g.parts[k] is .Segment || g.parts[k] is .Across || g.parts[k] is .Folders) { at[k + 1] = true }
+    }
+}

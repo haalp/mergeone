@@ -1,0 +1,27 @@
+namespace policy
+
+fn refusal(source: str) -> str { try { let p = read(source)?
+    "" } catch { Bad { why } => why } }
+
+test "what this gateway can't do is refused, not skipped" {
+    for (line, name) in [("memory: {enabled: true}", "memory"), ("drift: {enabled: true}", "drift"), ("max_rounds: 3", "max_rounds"), ("budget: {daily_usd: 5}", "budget"), ("actions: {enabled: true}", "actions"), ("diff_order: focused", "diff_order")] {
+        assert refusal(line).starts_with("the Blood gateway doesn't support $name")
+    }
+    assert refusal("memory: {enabled: false}\ndrift: {enabled: false}\nmax_rounds: 0") == ""
+}
+
+test "a policy that can't be understood is refused" {
+    assert refusal("rules: [{name: a, when: {x: 'about 1'}}]") == "rule \"a\": bad condition \"about 1\" for x"
+    assert refusal("rules: [{name: a, paths: ['']}]") == "rule \"a\": paths: empty path pattern"
+    assert refusal("rules: {a: b}") == "rules: want a list"
+    assert refusal("model: jev\nmodel: haiku") == "not valid YAML, or a key said twice"
+    assert refusal("question_set: v3") == "question_set v3: use v2 or v4"
+    assert refusal("resilience: {backoff: soon}") == "resilience.backoff \"soon\": want a duration such as 500ms or 30s"
+}
+
+test "an empty policy has the Go gateway's defaults" {
+    let p = read("")?
+    assert p.model == "jev" && p.question_set == "v2" && p.retries == 2 && p.backoff_ms == 500
+    assert p.otherwise == Outcome { verdict: "pass", route: "auto-merge", reason: "" }
+    assert p.on_error == Outcome { verdict: "hold", route: "human", reason: "Decision model unavailable" }
+}

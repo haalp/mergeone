@@ -1,0 +1,96 @@
+/// Turns a model's answers into a verdict: calibration first, then the policy's rules in order.
+namespace gate
+
+/// A calibration map: straight lines between the points.
+pub struct Curve { x: Vec<f64>, y: Vec<f64> }
+
+pub struct Bad { why: str }
+
+fn numbers(v: std.json.Value) -> Option<Vec<f64>> {
+    if !v.is_array() { return .None }
+    let out: Vec<f64> = []
+    for x in tree.items(v) { out.push(x.as_f64() ?? return .None) }
+    .Some(out)
+}
+
+/// calibration_<model>_<set>.json
+pub fn curves(source: str) -> Map<str, Curve> fails { Bad } {
+    let .Some(v) = tree.of_json(source) else { fail Bad { why: "not JSON" } }
+    if !v.is_object() { fail Bad { why: "want an object" } }
+    let out: Map<str, Curve> = Map.new()
+    for q in tree.keys(v) {
+        if q == "fit_stats" || q == "fit_meta" { continue }
+        let one = tree.child(v, q)
+        let (.Some(x), .Some(y)) = (numbers(tree.child(one, "x")), numbers(tree.child(one, "y"))) else { fail Bad { why: "$q: want lists x and y" } }
+        if x.len() != y.len() { fail Bad { why: "$q: x and y differ in length" } }
+        out.insert(q.clone(), Curve { x, y })
+    }
+    out
+}
+
+pub fn along(c: Curve, p: f64) -> f64 {
+    let n = c.x.len()
+    if n == 0 || std.f64.is_nan(p) { return p }
+    if p <= c.x[0] { return c.y[0] }
+    if p >= c.x[n - 1] { return c.y[n - 1] }
+    let i: u64 = 0
+    while c.x[i] < p { i += 1 }
+    if c.x[i] == p { return c.y[i] }
+    let (x0, x1, y0, y1) = (c.x[i - 1], c.x[i], c.y[i - 1], c.y[i])
+    y0 + (y1 - y0) * (p - x0) / (x1 - x0)
+}
+
+pub fn calibrated(raw: Map<str, f64>, by: Map<str, Curve>) -> Map<str, f64> {
+    let out: Map<str, f64> = Map.new()
+    for q in raw.keys_view() {
+        let p = raw.lookup(q) ?? std.f64.NAN
+        out.insert(q.clone(), if by.lookup(q) is .Some(c) { along(c, p) } else { p })
+    }
+    out
+}
+
+fn holds(c: policy.Cond, probs: Map<str, f64>) -> bool {
+    let p = probs.lookup(c.question) ?? std.f64.NAN
+    if std.f64.is_nan(p) { return false }
+    match c.op {
+        ">=" => p >= c.value,
+        "<=" => p <= c.value,
+        ">" => p > c.value,
+        "<" => p < c.value,
+        _ => p == c.value,
+    }
+}
+
+fn within(all: Vec<glob.Glob>, file: str) -> bool {
+    for g in all { if glob.matches(g, file) { return true } }
+    false
+}
+
+/// A rule with path patterns never matches while the changed files are unknown.
+fn paths_hold(r: policy.Rule, files: Vec<str>) -> bool {
+    if r.paths.is_empty() && r.paths_only.is_empty() { return true }
+    if files.is_empty() { return false }
+    let any = r.paths.is_empty()
+    for f in files {
+        let file = std.path.normalize(f)
+        if !any && within(r.paths, file) { any = true }
+        if !r.paths_only.is_empty() && !within(r.paths_only, file) { return false }
+    }
+    any
+}
+
+/// The first rule that matches, and what it says.
+pub fn ruled(p: policy.Policy, probs: Map<str, f64>, files: Vec<str>) -> (str, policy.Outcome) {
+    for r in p.rules {
+        let all = true
+        for c in r.when { if !holds(c, probs) { all = false } }
+        if all && paths_hold(r, files) { return (r.name.clone(), r.outcome.clone()) }
+    }
+    ("default", p.otherwise.clone())
+}
+
+/// The protected path that a change touches, which decides without asking the model.
+pub fn protected(p: policy.Policy, files: Vec<str>) -> Option<str> {
+    for prefix in p.always_human_paths { for f in files { if f.starts_with(prefix) { return .Some(prefix.clone()) } } }
+    .None
+}

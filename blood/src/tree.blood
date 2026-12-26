@@ -1,0 +1,80 @@
+/// YAML and JSON read into one kind of value, and a few questions to ask it.
+namespace tree
+
+fn quoted(s: str) -> str { std.json.encode(s) }
+
+/// A plain scalar as JSON, by YAML's core schema.
+fn plain(s: str) -> str {
+    match s {
+        "" | "~" | "null" | "Null" | "NULL" => return "null",
+        "true" | "True" | "TRUE" => return "true",
+        "false" | "False" | "FALSE" => return "false",
+        _ => {},
+    }
+    let digits = false
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        if c >= '0' && c <= '9' { digits = true } else if c != '-' && c != '+' && c != '.' && c != 'e' && c != 'E' { return quoted(s) }
+    }
+    if !digits { return quoted(s) }
+    let n = try { std.num.parse_f64(s)? } catch { _ => return quoted(s) }
+    std.json.Value.from_f64(n).encode()
+}
+
+fn json(d: yaml.Doc, id: yaml.NodeId, mut budget: u64) -> str {
+    if budget == 0 { return "null" }
+    budget -= 1
+    match d.kind(id) {
+        .Scalar => {
+            let s = d.as_str(id) ?? ""
+            if d.scalar_style(id) is .Plain { plain(s) } else { quoted(s) }
+        },
+        .Map | .Seq => {
+            let map = d.kind(id) is .Map
+            let parts: Vec<str> = []
+            for i in 0..d.child_count(id) {
+                let .Some(at) = d.at(id, i) else { continue }
+                if !map { parts.push(json(d, at, mut budget)) }
+                else if i % 2 == 0 { parts.push(quoted(d.as_str(at) ?? "")) }
+                else {
+                    let last = parts.len() - 1
+                    parts[last] = "${parts[last]}:${json(d, at, mut budget)}"
+                }
+            }
+            let inside = std.text.join(parts, ",")
+            if map { "{$inside}" } else { "[$inside]" }
+        },
+        .Alias => if d.resolve(id) is .Some(to) { json(d, to, mut budget) } else { "null" },
+        .Doc => "null",
+    }
+}
+
+/// .None when it isn't YAML; a mapping that says a key twice isn't either.
+pub fn of_yaml(source: str) -> Option<std.json.Value> {
+    let d = try { yaml.Doc.parse_with(source, yaml.Options { allow_duplicate_keys: false })? } catch { _ => return .None }
+    let .Some(root) = d.root_id() else { return .Some(std.json.Value.Null) }
+    let budget: u64 = 100_000
+    of_json(json(d, root, mut budget))
+}
+
+pub fn of_json(source: str) -> Option<std.json.Value> { try { .Some(std.json.Value.parse(source)?) } catch { _ => .None } }
+
+pub fn child(v: std.json.Value, key: str) -> std.json.Value { try { v.get(key)? } catch { _ => std.json.Value.Null } }
+
+pub fn keys(v: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    if v is .Object { keys, .. } { for i in 0..std.buf.len(keys) { out.push(std.buf.get(keys, i).clone()) } }
+    out
+}
+
+pub fn items(v: std.json.Value) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    if v.is_array() { for i in 0..v.len() { out.push(try { v.at(i)? } catch { _ => std.json.Value.Null }) } }
+    out
+}
+
+/// A scalar as text, as the Go side reads any scalar into a string.
+pub fn text(v: std.json.Value) -> str {
+    if v.is_null() { return "" }
+    v.as_str() ?? v.encode()
+}

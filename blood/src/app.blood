@@ -1,0 +1,261 @@
+/// mergeone's merge gateway in Blood: the same policy, the same question to the model, the same verdict.
+namespace app
+
+const VERSION: str = "0.1.0"
+
+const HELP: str = r#"usage: mergeone-blood decide --state FILE [--paths A,B] [options]     decide on a rendered pull request
+       mergeone-blood pr [--repo DIR] [--base REF] [--head REF] [options]   decide on base...head of a clone
+       mergeone-blood serve [--port 8787] [options]                 POST /decide, POST /webhook/github, GET /healthz
+
+  --policy FILE    default .mergeone.yaml
+  --assets DIR     where models.yaml, jev_<set>.json and calibration_<model>_<set>.json are
+  --unaudited-tls  allow https endpoints. Blood's TLS is pre-alpha and unaudited, and your key travels over it
+
+decide and pr print the verdict as JSON and exit with 0 pass, 1 hold, 2 block, 3 error.
+"#
+
+pub struct Stop { why: str }
+fn stop(why: str) -> Stop { Stop { why: why.clone() } }
+
+/// Everything a decision needs, read once.
+pub struct Setup { policy: policy.Policy, curves: Map<str, gate.Curve>, endpoint: model.Endpoint, hook: Hook }
+
+/// What the webhook needs: GitHub's signing secret, and a token that can read the pull requests.
+pub struct Hook { secret: str, token: str, api: str }
+
+pub struct Verdict {
+    outcome: policy.Outcome,
+    rule: str,
+    probs: Map<str, f64>,
+    raw: Map<str, f64>,
+    version: str,
+    latency_ms: f64,
+    cost_usd: f64,
+    input_tokens: u64,
+    output_tokens: u64,
+    retries: u64,
+    sha: str,
+    error: str,
+}
+
+struct Options { command: str, given: Map<str, str> }
+
+fn options(args: Vec<str>) -> Options fails { Stop } {
+    if args.is_empty() { fail stop(HELP) }
+    let given: Map<str, str> = Map.new()
+    let i: u64 = 1
+    while i < args.len() {
+        let name = args[i].clone()
+        if name == "--unaudited-tls" {
+            given.insert("--unaudited-tls", "yes")
+            i += 1
+            continue
+        }
+        let known = false
+        for k in ["--policy", "--assets", "--state", "--paths", "--repo", "--base", "--head", "--port"] { if k == name { known = true } }
+        if !known || i + 1 == args.len() { fail stop(if known { "$name needs a value" } else { "unknown option $name\n\n$HELP" }) }
+        given.insert(name, args[i + 1].clone())
+        i += 2
+    }
+    Options { command: args[0].clone(), given }
+}
+
+fn read(path: str) -> str needs { std.sys.Fs } fails { Stop } {
+    try { std.sys.Fs.read_text(path)? } catch { _ => fail stop("can't read $path") }
+}
+
+/// The first place that has the file, looked for where the Go gateway does.
+fn asset(dir: str, name: str) -> str needs { std.sys.Fs, std.sys.Env } {
+    let dirs: Vec<str> = [dir.clone(), "$dir/.mergeone", "$dir/prompts", "$dir/mergeone/gate", "$dir/assets"]
+    if std.sys.Env.var("MERGEONE_ASSETS") is .Some(d) { dirs.push(d) }
+    if std.sys.Env.var("HOME") is .Some(d) { dirs.push("$d/.mergeone") }
+    for d in dirs { if std.sys.Fs.exists("$d/$name") ?? false { return "$d/$name" } }
+    ""
+}
+
+fn setup(o: Options) -> Setup needs { std.sys.Fs, std.sys.Env } fails { Stop } {
+    let path = o.given.lookup("--policy") ?? ".mergeone.yaml"
+    let source = read(path)?
+    let p = try { policy.read(source)? } catch { policy.Bad { why } => fail stop("policy $path: $why") }
+    let dir = o.given.lookup("--assets") ?? std.path.parent(path) ?? "."
+    if dir.is_empty() { dir = "." }
+    let curves: Map<str, gate.Curve> = Map.new()
+    let found = match p.calibration {
+        "" | "auto" => asset(dir, "calibration_${p.model}_${p.question_set}.json"),
+        "none" => "",
+        _ => p.calibration.clone(),
+    }
+    if !found.is_empty() && (std.sys.Fs.exists(found) ?? false) {
+        let points = read(found)?
+        curves = try { gate.curves(points)? } catch { gate.Bad { why } => fail stop("calibration $found: $why") }
+    }
+    let rows = asset(dir, "models.yaml")
+    let registry = if rows.is_empty() { std.json.Value.Null } else { tree.of_yaml(read(rows)?) ?? fail stop("$rows isn't valid YAML") }
+    let asked = asset(dir, "jev_${p.question_set}.json")
+    if asked.is_empty() { fail stop("jev_${p.question_set}.json not found near $dir; give --assets") }
+    let questions = tree.of_json(read(asked)?) ?? fail stop("$asked isn't JSON")
+    let e = try { model.endpoint(p, registry, questions)? } catch { model.Bad { why } => fail stop(why) }
+    let hook = Hook { secret: "", token: "", api: "" }
+    if o.command == "serve" && std.sys.Env.var("MERGEONE_WEBHOOK_SECRET") is .Some(secret) {
+        let api = std.sys.Env.var("GITHUB_API_URL") ?? "https://api.github.com"
+        while api.ends_with("/") { api = api[0..api.len() - 1].clone() }
+        hook = Hook { secret, token: std.sys.Env.var("GITHUB_TOKEN") ?? "", api }
+        if hook.secret.is_empty() || hook.token.is_empty() { fail stop("the webhook needs both MERGEONE_WEBHOOK_SECRET and GITHUB_TOKEN") }
+    }
+    for url in [e.url.clone(), hook.api.clone()] { if url.starts_with("https://") && !o.given.contains("--unaudited-tls") {
+        fail stop("$url needs TLS. Blood's is pre-alpha and unaudited; --unaudited-tls accepts that")
+    } }
+    Setup { policy: p, curves, endpoint: e, hook }
+}
+
+fn questions(set: str) -> Vec<str> {
+    if set == "v4" { return ["is_logic_change", "weakens_tests", "touches_concurrency", "needs_human_review", "exceeds_scope", "breaking_change", "tests_cover_change", "hard_to_revert"] }
+    ["is_logic_change", "weakens_tests", "message_matches_diff", "touches_concurrency", "needs_human_review"]
+}
+
+/// A verdict that no model had a part in.
+fn unasked(outcome: policy.Outcome, rule: str, sha: str, error: str) -> Verdict {
+    let nothing: Map<str, f64> = Map.new()
+    Verdict {
+        outcome: outcome.clone(), rule: rule.clone(), probs: nothing.clone(), raw: nothing, version: "", latency_ms: 0.0, cost_usd: 0.0,
+        input_tokens: 0, output_tokens: 0, retries: 0, sha: sha.clone(), error: error.clone(),
+    }
+}
+
+/// One change, decided. A model that fails gives the policy's `on_error`, never a pass by accident.
+fn decide(s: Setup, state_: [u8], files: Vec<str>) -> Verdict needs { http.Client, std.sys.Clock } {
+    let sha = std.enc.hex_32(std.crypto.sha256(state_))
+    let nothing: Map<str, f64> = Map.new()
+    if gate.protected(s.policy, files) is .Some(prefix) {
+        return unasked(policy.Outcome { verdict: "hold", route: "human", reason: "touches protected path $prefix" }, "always_human_paths", sha, "")
+    }
+    let from = std.sys.Clock.now()
+    let a = model.ask(s.endpoint, state.readable(state_), questions(s.policy.question_set), s.policy)
+    let latency_ms = ((std.sys.Clock.now() - from) / 1000).to_f64() / 1000.0
+    let (rule, outcome, probs, raw) = if a.error.is_empty() {
+        let probs = gate.calibrated(a.probs, s.curves)
+        let (rule, outcome) = gate.ruled(s.policy, probs, files)
+        (rule, outcome, probs, a.probs.clone())
+    } else { ("on_error", s.policy.on_error.clone(), nothing.clone(), nothing) }
+    Verdict {
+        outcome, rule, probs, raw, version: a.version.clone(), latency_ms, cost_usd: a.cost_usd,
+        input_tokens: a.input_tokens, output_tokens: a.output_tokens, retries: a.attempts - 1, sha, error: a.error.clone(),
+    }
+}
+
+fn word(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
+fn table(m: Map<str, f64>) -> std.json.Value {
+    let out = std.json.object()
+    let keys = [k.clone() for k in m.keys_view()]
+    keys.sort()
+    for k in keys { out.push(k, std.json.Value.from_f64(m.lookup(k) ?? std.f64.NAN)) }
+    std.json.ObjectBuilder.finish(move out)
+}
+
+/// The verdict with the Go gateway's field names. `about` says which pull request it is for.
+fn shown(v: Verdict, about: Vec<(str, std.json.Value)>) -> str {
+    let out = std.json.object()
+    out.push("verdict", word(v.outcome.verdict))
+    out.push("route", word(v.outcome.route))
+    out.push("reason", word(v.outcome.reason))
+    out.push("rule", word(v.rule))
+    out.push("probs", table(v.probs))
+    out.push("raw_probs", table(v.raw))
+    out.push("model_version", word(v.version))
+    out.push("latency_ms", std.json.Value.from_f64(v.latency_ms))
+    out.push("cost_usd", std.json.Value.from_f64(v.cost_usd))
+    out.push("input_sha256", word(v.sha))
+    if !v.error.is_empty() { out.push("error", word(v.error)) }
+    if v.retries > 0 { out.push("retries", std.json.Value.from_u64(v.retries)) }
+    if v.input_tokens > 0 { out.push("input_tokens", std.json.Value.from_u64(v.input_tokens)) }
+    if v.output_tokens > 0 { out.push("output_tokens", std.json.Value.from_u64(v.output_tokens)) }
+    for a in about { out.push(a.0, a.1.clone()) }
+    std.json.ObjectBuilder.finish(move out).encode()
+}
+
+fn git(repo: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Stop } {
+    let all: Vec<str> = ["-C", repo.clone()]
+    for a in args { all.push(a.clone()) }
+    let c = std.sys.Command { program: "git", args: all, cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 60_000_000_000 }
+    try { std.sys.Process.run(c)?.stdout } catch {
+        std.sys.Nonzero { output } => fail stop("git ${args[0]}: ${output.stderr.trim()}"),
+        std.sys.IoError => fail stop("git ${args[0]} didn't run, or printed something that isn't UTF-8"),
+    }
+}
+
+/// What a clone says about base...head. The title is the last commit's subject, as in the Go gateway.
+fn from_git(repo: str, base: str, head: str) -> (Vec<u8>, Vec<str>) needs { std.sys.Process } fails { Stop } {
+    // A ref that starts with a dash would be read as an option.
+    if base.starts_with("-") || head.starts_with("-") { fail stop("a ref can't start with a dash") }
+    let title = git(repo, ["log", "-1", "--format=%s", head.clone()])?
+    let body = git(repo, ["log", "-1", "--format=%b", head.clone()])?
+    let files: Vec<state.File> = []
+    for line in git(repo, ["diff", "--numstat", "$base...$head"])?.trim().lines() {
+        let parts = line.split("\t")
+        if parts.len() != 3 { continue }
+        // A binary file has dashes for its counts.
+        files.push(state.File { path: parts[2].clone(), added: std.num.parse_u64(parts[0]) ?? 0, removed: std.num.parse_u64(parts[1]) ?? 0 })
+    }
+    let diff = git(repo, ["diff", "$base...$head", "--no-color"])?
+    let paths = [f.path.clone() for f in files]
+    (state.render(title.trim(), std.bytes.of_str(body).view_of(), files, std.bytes.of_str(diff).view_of()), paths)
+}
+
+fn once(o: Options, s: Setup) -> u8 needs { std.sys.Host, http.Client } fails { Stop, std.sys.IoError } {
+    let (state_, files, about) = if o.command == "decide" {
+        let path = o.given.lookup("--state") ?? fail stop("--state is required")
+        let bytes = try { std.sys.Fs.read(path)? } catch { _ => fail stop("can't read $path") }
+        let csv = o.given.lookup("--paths") ?? ""
+        let none: Vec<(str, std.json.Value)> = []
+        (bytes, if csv.is_empty() { [] } else { csv.split(",") }, none)
+    } else {
+        let (repo, head) = (o.given.lookup("--repo") ?? ".", o.given.lookup("--head") ?? "HEAD")
+        let (bytes, files) = from_git(repo, o.given.lookup("--base") ?? "main", head)?
+        let about: Vec<(str, std.json.Value)> = [("head_sha", word(git(repo, ["rev-parse", head])?.trim()))]
+        (bytes, files, about)
+    }
+    let v = decide(s, state_.view_of(), files)
+    std.sys.Stdio.write_out("${shown(v, about)}\n")?
+    match v.outcome.verdict { "pass" => 0, "block" => 2, _ => 1 }
+}
+
+fn port(o: Options) -> u16 fails { Stop } {
+    let n = std.num.parse_u64(o.given.lookup("--port") ?? "8787") ?? 0
+    if n == 0 || n > 65535 { fail stop("--port wants a number from 1 to 65535") }
+    n.to_u16()
+}
+
+pub fn main() {
+    provide { std.sys.Host, http.DnsLookup } {
+        let code: u8 = try {
+            let o = options(std.os.args())?
+            if o.command == "version" {
+                std.sys.Stdio.write_out("mergeone-blood $VERSION\n")?
+                0
+            } else if o.command != "decide" && o.command != "pr" && o.command != "serve" { fail stop(HELP) } else {
+                let s = setup(o)?
+                // Plain http and private addresses are for a model that you serve yourself.
+                let plain = s.endpoint.url.starts_with("http://") || s.hook.api.starts_with("http://")
+                provide { http.ClientFetch(http.ClientFetchConfig { allow_http: plain, allow_private_ips: plain }) } {
+                    if o.command == "serve" {
+                        let at = port(o)?
+                        std.sys.Stdio.eprintln("mergeone-blood: http://127.0.0.1:$at, model ${s.endpoint.name}, webhook ${if s.hook.secret.is_empty() { "off (MERGEONE_WEBHOOK_SECRET is not set)" } else { "on" }}")
+                        let limits = http.ServeOptions { config: http.Config { max_body: 8 * 1024 * 1024 } }
+                        provide { Gateway(s) } { http.serve_with(at, limits, { _ => .Continue })? }
+                        0
+                    } else { once(o, s)? }
+                }
+            }
+        } catch {
+            Stop { why } => {
+                std.sys.Stdio.eprintln("mergeone-blood: $why")
+                3
+            },
+            _ => {
+                std.sys.Stdio.eprintln("mergeone-blood: input or output failed")
+                3
+            },
+        }
+        std.sys.Process.exit(code)
+    }
+}

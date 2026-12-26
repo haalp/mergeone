@@ -1,0 +1,14 @@
+namespace glob
+
+fn fits(pattern: str, path: str) -> bool { matches(compile(pattern), path) }
+
+test "patterns match as the Go gateway's do" {
+    assert fits("*.md", "docs/a/README.md") && fits("*.md", "x.md") && !fits("*.md", "x.mdx")
+    assert fits("docs/**", "docs/a/b.txt") && !fits("docs/**", "doc/a") && !fits("docs/**", "docs")
+    assert fits("auth/", "auth/x/y.go") && !fits("auth/", "lib/auth/x.go")
+    assert fits("**/*.sql", "a.sql") && fits("**/*.sql", "db/x/a.sql")
+    assert fits("a/**/b", "a/b") && fits("a/**/b", "a/x/y/b") && !fits("a/**/b", "a/xb")
+    assert fits("a**/b", "ab") && fits("a**/b", "axx/b") && !fits("a**/b", "axxb")
+    assert fits("src/?.c", "src/ş.c") && !fits("src/?.c", "src/ab.c") && !fits("src/?", "src//")
+    assert fits("./x/*.go", "x/y.go") && !fits("x/*.go", "x/y/z.go")
+}
