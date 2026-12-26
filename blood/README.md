@@ -4,7 +4,7 @@ An experiment: mergeone's decision path written natively in [Blood](https://gith
 It reads the same `.mergeone.yaml`, calibration maps and prompts as the Go gateway, sends the model the same text and gives the
 same verdict.
 
-**Not for production.** Blood 0.0.22 is pre-alpha, and its TLS and cryptography are unaudited. The Go gateway in [`gate/`](../gate/) stays
+**Not for production.** Blood 0.0.23 is pre-alpha, and its TLS and cryptography are unaudited. The Go gateway in [`gate/`](../gate/) stays
 the product.
 
 ## Run it
@@ -58,3 +58,17 @@ as the model, so it costs nothing and needs no key. It covers:
 - a model that fails, and a signed webhook
 
 `--seed` repeats a run. `blood test` runs the unit tests.
+
+## Speed and memory
+
+| | Go | Blood |
+|---|---:|---:|
+| One decision, median | **0.69 ms** | 0.75 to 0.78 ms |
+| One decision, 99th percentile | 2.6 to 2.9 ms | **1.8 ms** |
+| Memory, idle | 11.7 MB | **4 MB** |
+| Memory after 4,000 decisions | 64 MB | **4.8 MB** |
+| Binary, stripped | 11.9 MB | **2.7 MB** |
+
+`python3 blood/tests/speed.py --requests 1000 --rounds 4`, two runs, on a shared 2 vCPU Linux machine with Go 1.27.5 and Blood 0.0.23. The
+requests are one at a time, 21 KB in the median, with a stand-in for the model that answers at once. Both gave the same verdict on every one.
+The Go gateway has more in it, which is part of its size and memory. Neither matters for how long a pull request waits: a real model takes about 300 ms.

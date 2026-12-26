@@ -1,4 +1,4 @@
-"""The Go gateway and the Blood gateway must decide the same: python3 blood/tests/parity.py (needs go, git and blood 0.0.22).
+"""The Go gateway and the Blood gateway must decide the same: python3 blood/tests/parity.py (needs go, git and blood 0.0.23).
 
 A stand-in for the model answers both on this machine. Nothing here calls a real one.
 """

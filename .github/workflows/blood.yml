@@ -13,10 +13,10 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-go@v5
         with: { go-version-file: gate/go.mod, cache-dependency-path: gate/go.sum }
-      - name: Install Blood 0.0.22
+      - name: Install Blood 0.0.23
         run: |
-          curl -fsSLo install.sh https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.sh
-          sh install.sh --version 0.0.22
+          curl -fsSLo install.sh https://raw.githubusercontent.com/anomalyco/blood/v0.0.23/tools/install/install.sh
+          sh install.sh --version 0.0.23
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - run: blood pkg fetch && blood check && blood test
         working-directory: blood
